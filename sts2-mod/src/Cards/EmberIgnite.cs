@@ -6,7 +6,6 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
-using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.ValueProps;
 
@@ -17,8 +16,10 @@ namespace EmberTraveler.Cards;
 /// 燃烧暂时用游戏自带的中毒代替，两者结算方式相同：回合开始无视格挡掉血，然后层数 -1。
 /// 游戏内 ID：EMBER_IGNITE。
 /// </summary>
-public sealed class EmberIgnite : CardModel
+public sealed class EmberIgnite : EmberCardModel
 {
+    public override string Archetype => "cinder";
+
     protected override IEnumerable<DynamicVar> CanonicalVars => new DynamicVar[]
     {
         new DamageVar(7m, ValueProp.Move),
@@ -31,11 +32,6 @@ public sealed class EmberIgnite : CardModel
     };
 
     public override IEnumerable<CardKeyword> CanonicalKeywords => new[] { CardKeyword.Exhaust };
-
-    // 还没有卡图，先用游戏自带的占位图。
-    public override string PortraitPath => MissingPortraitPath;
-
-    public override string BetaPortraitPath => MissingPortraitPath;
 
     public EmberIgnite()
         : base(1, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy)

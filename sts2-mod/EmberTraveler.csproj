@@ -31,6 +31,10 @@
   <!-- 编译后把 mod 需要的文件整理到 dist/EmberTraveler/，直接复制进游戏的 mods 文件夹即可。 -->
   <Target Name="StageMod" AfterTargets="Build">
     <MakeDir Directories="$(ModDistDir)" />
+    <ItemGroup>
+      <ModArt Include="$(MSBuildThisFileDirectory)art/**/*.png;$(MSBuildThisFileDirectory)art/**/*.jpg" />
+    </ItemGroup>
     <Copy SourceFiles="$(TargetPath);$(MSBuildThisFileDirectory)EmberTraveler.json" DestinationFolder="$(ModDistDir)" />
+    <Copy SourceFiles="@(ModArt)" DestinationFiles="@(ModArt->'$(ModDistDir)art/%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
 </Project>
