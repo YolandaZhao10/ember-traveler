@@ -1,0 +1,6 @@
+bin/
+obj/
+dist/
+# 游戏程序文件只用于本地编译，不提交
+refs/*
+!refs/README.md

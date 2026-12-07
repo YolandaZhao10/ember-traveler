@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 余烬旅人 · 杀戮尖塔2 mod。
+       接入方式参考 YuuLuo/spire-advisor：单个 .NET 9 程序集，编译时引用游戏自带的
+       sts2.dll / GodotSharp.dll / 0Harmony.dll（放在 refs/，不提交），运行时由游戏的 ModManager 加载。
+       不对 sts2.dll 做公开化：卡牌要按原访问级别重写 protected 成员，私有方法用 Harmony 按名字打补丁。 -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>EmberTraveler</AssemblyName>
+    <RootNamespace>EmberTraveler</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Deterministic>true</Deterministic>
+    <DebugType>portable</DebugType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS0436;MSB3277;MSB3243</NoWarn>
+    <Sts2RefsDir Condition="'$(Sts2RefsDir)' == ''">$(MSBuildThisFileDirectory)refs</Sts2RefsDir>
+    <ModDistDir>$(MSBuildThisFileDirectory)dist/EmberTraveler/</ModDistDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="sts2"><HintPath>$(Sts2RefsDir)/sts2.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="GodotSharp"><HintPath>$(Sts2RefsDir)/GodotSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(Sts2RefsDir)/0Harmony.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <!-- 编译后把 mod 需要的文件整理到 dist/EmberTraveler/，直接复制进游戏的 mods 文件夹即可。 -->
+  <Target Name="StageMod" AfterTargets="Build">
+    <MakeDir Directories="$(ModDistDir)" />
+    <Copy SourceFiles="$(TargetPath);$(MSBuildThisFileDirectory)EmberTraveler.json" DestinationFolder="$(ModDistDir)" />
+  </Target>
+</Project>
