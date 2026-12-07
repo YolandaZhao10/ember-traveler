@@ -18,12 +18,13 @@ public static class ModArt
     /// <summary>流派卡面，例如 "cinder" → art/cards/cinder.jpg。</summary>
     public static Texture2D? CardPortrait(string archetype) => Load(Path.Combine("cards", archetype + ".jpg"));
 
-    /// <summary>角色立绘，例如 "picker" → art/characters/picker.png。</summary>
-    public static Texture2D? Character(string id) => Load(Path.Combine("characters", id + ".png"));
+    /// <summary>角色立绘，例如 "picker" → art/characters/picker.png，按需要缩放到指定高度。</summary>
+    public static Texture2D? Character(string id, float height) => Load(Path.Combine("characters", id + ".png"), height);
 
-    public static Texture2D? Load(string relativePath)
+    public static Texture2D? Load(string relativePath, float height = 0f)
     {
-        if (Cache.TryGetValue(relativePath, out Texture2D? cached))
+        string cacheKey = height > 0f ? $"{relativePath}@{height}" : relativePath;
+        if (Cache.TryGetValue(cacheKey, out Texture2D? cached))
         {
             return cached;
         }
@@ -34,6 +35,11 @@ public static class ModArt
             if (File.Exists(fullPath))
             {
                 Image image = Image.LoadFromFile(fullPath);
+                if (height > 0f && image.GetHeight() > height)
+                {
+                    int width = Mathf.RoundToInt(image.GetWidth() * height / image.GetHeight());
+                    image.Resize(width, Mathf.RoundToInt(height), Image.Interpolation.Lanczos);
+                }
                 texture = ImageTexture.CreateFromImage(image);
             }
             else
@@ -45,7 +51,7 @@ public static class ModArt
         {
             GD.PrintErr($"[EmberTraveler] 读取图片失败 {fullPath}: {e.Message}");
         }
-        Cache[relativePath] = texture;
+        Cache[cacheKey] = texture;
         return texture;
     }
 }

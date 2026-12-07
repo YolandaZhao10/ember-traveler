@@ -24,6 +24,8 @@
     <Compile Include="src/**/*.cs" />
   </ItemGroup>
   <ItemGroup>
+    <!-- BaseLib：自定义角色等功能的社区基础库。只在编译时引用，运行时由游戏加载玩家订阅的 BaseLib mod。 -->
+    <PackageReference Include="Alchyr.Sts2.BaseLib" Version="3.4.9" ExcludeAssets="runtime" PrivateAssets="all" />
     <Reference Include="sts2"><HintPath>$(Sts2RefsDir)/sts2.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="GodotSharp"><HintPath>$(Sts2RefsDir)/GodotSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="0Harmony"><HintPath>$(Sts2RefsDir)/0Harmony.dll</HintPath><Private>false</Private></Reference>

@@ -1,3 +1,4 @@
+using BaseLib.Abstracts;
 using EmberTraveler.Art;
 using Godot;
 using HarmonyLib;
@@ -8,8 +9,9 @@ namespace EmberTraveler.Cards;
 
 /// <summary>
 /// 余烬旅人所有卡牌的基类：卡图使用网页版的流派卡面（Archetype 对应 art/cards/ 里的文件名）。
+/// 继承 BaseLib 的 CustomCardModel，用 [Pool] 标注放进哪个角色的卡池。
 /// </summary>
-public abstract class EmberCardModel : CardModel
+public abstract class EmberCardModel : CustomCardModel
 {
     protected EmberCardModel(int cost, CardType type, CardRarity rarity, TargetType target)
         : base(cost, type, rarity, target)

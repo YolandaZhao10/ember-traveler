@@ -2,11 +2,13 @@
   "id": "EmberTraveler",
   "name": "余烬旅人 Ember Traveler",
   "author": "Yolanda",
-  "description": "把原创卡牌构筑游戏《余烬旅人》的角色搬进杀戮尖塔2。当前为工具链测试版。",
-  "version": "0.1.0",
+  "description": "把原创卡牌构筑游戏《余烬旅人》的角色搬进杀戮尖塔2。当前测试版：可玩角色拾灰者（初始牌组与初始遗物）。需要 BaseLib。",
+  "version": "0.2.0",
   "has_pck": false,
   "has_dll": true,
-  "dependencies": [],
+  "dependencies": [
+    {"id": "BaseLib", "min_version": "3.4.9"}
+  ],
   "affects_gameplay": true,
   "min_game_version": "0.114.0"
 }
