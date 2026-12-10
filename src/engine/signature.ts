@@ -43,5 +43,5 @@ export function signatureReachedText(character: CharacterId | null | undefined, 
 /** 旅途誓火的完整说明；卡面与状态提示共用。 */
 export function kindredVowText(amount: number, character?: CharacterId | null): string {
   const s = signatureOf(character);
-  return `每回合${s.text.nth(...actionsNeeded(s, KINDRED_VOW_AT))}，获得 ${amount} 点能量并抽 ${amount} 张牌。每回合仅一次。`;
+  return `每回合${s.text.nth(...actionsNeeded(s, KINDRED_VOW_AT))}，获得 ${amount} 点余烬并抽 ${amount} 张牌。每回合仅一次。`;
 }

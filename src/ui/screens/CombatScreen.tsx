@@ -3,7 +3,8 @@ import { CHARACTERS } from '../../data/characters';
 import { CHAPTERS } from '../../data/chapters';
 import { ENEMIES } from '../../data/enemies';
 import { viewCard, type DescribeContext } from '../../engine/cards';
-import { aliveEnemies, canPlayCard, enemyDamageGuard, enemyIntent, enemyIntentExtras, needsTarget } from '../../engine/combat';
+import { aliveEnemies, canIgniteCard, canPlayCard, igniteSurcharge, enemyDamageGuard, enemyIntent, enemyIntentExtras, needsTarget } from '../../engine/combat';
+import { EMBER_PER_TURN } from '../../engine/constants';
 import type { CardInstance, CombatState, EnemyState } from '../../engine/types';
 import { Card } from '../components/Card';
 import { HpBar, StatusChips, intentText } from '../components/Common';
@@ -13,10 +14,10 @@ import { CardExitEffects } from '../components/CardExitEffects';
 import { TargetingArrow } from '../components/TargetingArrow';
 import { useCardAim } from '../useCardAim';
 import type { ImpactItem } from '../combatFx';
-import { closeOverlay, endTurn, openOverlay, playSelected, selectCard, selectCardByIndex, toast, useGame, type FxItem } from '../store';
+import { closeOverlay, endTurn, openOverlay, playSelected, selectCard, selectCardByIndex, toast, toggleIgnite, useGame, type FxItem } from '../store';
 
 export function CombatScreen() {
-  const { run, busy, selectedCard, fx, impacts, cardExits, playing, attacking, banner: bannerText, overlay, settings } = useGame();
+  const { run, busy, selectedCard, igniteArmed, fx, impacts, cardExits, playing, attacking, banner: bannerText, overlay, settings } = useGame();
   const cs = run?.combat;
   const root = useRef<HTMLDivElement>(null);
   const { aim, dragging, onCardPointerDown, onClickCapture, onContextMenuCapture } = useCardAim(root);
@@ -60,6 +61,10 @@ export function CombatScreen() {
         void endTurn();
         return;
       }
+      if (ev.key === 'f' || ev.key === 'F') {
+        if (!busy && cs?.phase === 'player') toggleIgnite();
+        return;
+      }
       if (/^[1-9]$/.test(ev.key)) selectCardByIndex(Number(ev.key) - 1);
       if (ev.key === '0') selectCardByIndex(9);
     };
@@ -90,9 +95,10 @@ export function CombatScreen() {
     else openOverlay({ kind: 'enemy', enemyId: e.id });
   };
 
+  const ignites = (c: CardInstance) => igniteArmed && canIgniteCard(c);
   const onCardClick = (c: CardInstance) => {
     if (busy) return;
-    const check = canPlayCard(cs, c);
+    const check = canPlayCard(cs, c, ignites(c));
     if (selectedCard === c.uid) {
       // 单体牌始终明确指向敌人，重复点牌只取消瞄准。
       if (!check.ok) return selectCard(null);
@@ -127,11 +133,13 @@ export function CombatScreen() {
             <StatusChips statuses={p.statuses} powers={p.powerInstances} ownerName={CHARACTERS[run.character].name} character={run.character} />
           </div>
           <div className="player-hud">
-            <div className="orb energy" title="能量：每回合恢复">
-              {p.energy}
-              <span className="lbl">能量 / {p.maxEnergy}</span>
-            </div>
             <EmberMeter value={p.ember} />
+            <button type="button" className={`ignite-toggle ${igniteArmed ? 'armed' : ''}`} aria-pressed={igniteArmed} disabled={busy || cs.phase !== 'player'}
+              onClick={() => toggleIgnite()} title={igniteSurcharge(p) ? `点燃（F）：多付 ${igniteSurcharge(p)} 点余烬，下一张攻击或技能结算两次，然后化为灰烬` : '点燃（F）：鼓风生效，本回合点燃不额外付余烬'}>
+              <span className="ignite-flame" aria-hidden="true">🔥</span>
+              <b>{igniteArmed ? '点燃中' : '点燃'}</b>
+              <kbd>F</kbd>
+            </button>
           </div>
         </div>
         {/* 敌人 */}
@@ -162,7 +170,8 @@ export function CombatScreen() {
         </div>
         <Hand
           hand={p.hand}
-          energy={p.energy}
+          ember={p.ember}
+          igniteArmed={igniteArmed}
           cs={cs}
           selected={selectedCard}
           playing={playing}
@@ -192,7 +201,7 @@ export function CombatScreen() {
       <CardExitEffects items={cardExits} />
       {selected && !targeting && !dragging && !overlay && (
         <div className="toast" style={{ top: 'auto', bottom: 'calc(var(--hand-h) + 8px)', pointerEvents: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span>{viewCard(selected).name}</span>
+          <span>{igniteArmed && canIgniteCard(selected) ? `点燃「${viewCard(selected).name}」` : viewCard(selected).name}</span>
           <button className="btn small primary" aria-label="打出" aria-keyshortcuts="Space" title="Space 打出所选卡牌" onClick={() => void playSelected(null)}>
             打出 <kbd className="card-action-shortcut">Space</kbd>
           </button>
@@ -273,16 +282,17 @@ function EnemyView({ e, cs, targetable, aimed, acting, impacts, fx, onClick }: {
 
 function EmberMeter({ value }: { value: number }) {
   return (
-    <button type="button" className="embermeter" onClick={() => openOverlay({ kind: 'ember' })} aria-label={`余烬 ${value}，查看资源说明`} title="余烬：战斗内跨回合保留，战斗结束清空">
-      <span className="ember-current"><span className="ember-icon" aria-hidden="true">🔥</span><strong>{value}</strong></span>
-      <span className="lbl">余烬</span>
+    <button type="button" className="orb ember-orb" onClick={() => openOverlay({ kind: 'ember' })} aria-label={`余烬 ${value}，查看资源说明`} title={`余烬：打牌的唯一费用。每回合开始添火 +${EMBER_PER_TURN}，没用完的留到下回合，战斗结束清空`}>
+      {value}
+      <span className="lbl">余烬 · 每回合 +{EMBER_PER_TURN}</span>
     </button>
   );
 }
 
 function Hand(props: {
   hand: CardInstance[];
-  energy: number;
+  ember: number;
+  igniteArmed: boolean;
   cs: CombatState;
   selected: string | null;
   playing: string | null;
@@ -293,7 +303,7 @@ function Hand(props: {
   ctxFor: (c: CardInstance) => DescribeContext;
   onDetail: (c: CardInstance) => void;
 }) {
-  const { hand, energy, cs, selected, playing, busy, dragging, onCardPointerDown, onCardClick, ctxFor, onDetail } = props;
+  const { hand, ember, igniteArmed, cs, selected, playing, busy, dragging, onCardPointerDown, onCardClick, ctxFor, onDetail } = props;
   const prev = useRef<Set<string>>(new Set());
   const [entering, setEntering] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -309,12 +319,13 @@ function Hand(props: {
   return (
     <div className="hand">
       {hand.map((c, index) => {
-        const ok = cs ? canPlayCard(cs, c).ok : false;
+        const ignite = igniteArmed && canIgniteCard(c);
+        const ok = cs ? canPlayCard(cs, c, ignite).ok : false;
         return (
           <div
             key={c.uid}
             data-card-uid={c.uid}
-            className={`cardwrap ${ok && !busy ? 'draggable' : ''} ${dragging === c.uid ? 'dragging' : ''} ${selected === c.uid ? 'selected' : ''} ${playing === c.uid ? 'playing' : ''} ${entering.has(c.uid) ? 'entering' : ''}`}
+            className={`cardwrap ${ignite ? 'igniting' : ''} ${ok && !busy ? 'draggable' : ''} ${dragging === c.uid ? 'dragging' : ''} ${selected === c.uid ? 'selected' : ''} ${playing === c.uid ? 'playing' : ''} ${entering.has(c.uid) ? 'entering' : ''}`}
             onPointerDown={(event) => onCardPointerDown(event, c)}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -327,7 +338,7 @@ function Hand(props: {
             onTouchMove={() => longPress.current && clearTimeout(longPress.current)}
           >
             <kbd className="hand-shortcut-key" aria-hidden="true">{(index + 1) % 10}</kbd>
-            <Card card={c} ctx={ctxFor(c)} energy={energy} unplayable={!ok || busy} onClick={() => onCardClick(c)} />
+            <Card card={c} ctx={ctxFor(c)} energy={ember - (ignite && cs ? igniteSurcharge(cs.player) : 0)} unplayable={!ok || busy} onClick={() => onCardClick(c)} />
           </div>
         );
       })}

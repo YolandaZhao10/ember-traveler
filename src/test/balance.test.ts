@@ -1,12 +1,12 @@
 import { playOptions } from './playOptions';
+import { botDestination } from './journeyBot';
 import { incomingDamage, cardValue } from './balanceBot';
 import { describe, expect, it } from 'vitest';
 import { CARDS } from '../data/cards';
 import { EVENTS } from '../data/events';
 import { viewCard } from '../engine/cards';
 import { aliveEnemies, canPlayCard } from '../engine/combat';
-import { availableNodes } from '../engine/map';
-import { makeRng, nextFloat, pick } from '../engine/rng';
+import { makeRng, nextFloat } from '../engine/rng';
 import * as R from '../engine/run';
 import type { Archetype, CardInstance, CharacterId, RunState } from '../engine/types';
 
@@ -62,10 +62,8 @@ function playRun(seed: string, arch: Archetype, character: CharacterId = 'travel
         run = R.enterNextChapter(run);
         break;
       case 'map': {
-        const opts = availableNodes(run.map, run.currentNodeId);
         // 血量低时避开精英
-        const safe = opts.filter((id) => run.map.nodes[id].type !== 'elite' || run.hp > run.maxHp * 0.6);
-        run = R.travelTo(run, pick(rng, safe.length ? safe : opts));
+        run = R.travelTo(run, botDestination(run, rng, node => node.type === 'elite' && run.hp <= run.maxHp * 0.6)!);
         break;
       }
       case 'combat': {

@@ -38,16 +38,16 @@ function add(owner: CharacterId, rarity: 'common' | 'uncommon' | 'rare', entries
 add('traveler', 'common', [
   A('cross_guard', '交锋', 'combo', 1, [hit(6), block(6)], [hit(8), block(8)]),
   A('pommel_jab', '柄击', 'combo', 1, [hit(7), status('weak', 1, 'target')], [hit(7), status('weak', 2, 'target')]),
-  A('trail_cut', '踏痕斩', 'combo', 1, [hit(8), when(guarded, ember(2))], [hit(11), when(guarded, ember(2))]),
+  A('trail_cut', '踏痕斩', 'combo', 1, [hit(8), when(guarded, ember(1))], [hit(11), when(guarded, ember(1))]),
   A('frontier_sweep', '开路横斩', 'combo', 1, [hit(7, { aoe: true }), when(attacks(1), status('vulnerable', 1, 'all'))], [hit(10, { aoe: true }), when(attacks(1), status('vulnerable', 2, 'all'))], { target: 'all_enemies' }),
   S('steady_grip', '稳握', 'combo', 0, [block(4), when(cards(2), draw(1))], [block(7), when(cards(2), draw(1))], { exhaust: true }),
   S('measured_step', '量步', 'combo', 1, [block(8), draw(1)], [block(11), draw(1)]),
-  S('gather_embers', '拢火', 'bulwark', 1, [ember(4)], [ember(6)]),
+  S('gather_embers', '拢火', 'bulwark', 1, [status('energyNext', 2), draw(1)], [status('energyNext', 3), draw(1)]),
   A('shield_edge', '盾缘', 'bulwark', 1, [hit(6), when(guarded, status('tempThorns', 3))], [hit(9), when(guarded, status('tempThorns', 4))]),
   S('brace_line', '架盾', 'bulwark', 1, [when(guarded, status('metallicize', 1)), block(7)], [when(guarded, status('metallicize', 2)), block(10)]),
   S('ember_patrol', '提灯巡守', 'bulwark', 1, [block(9), when(cards(2), status('energyNext', 1))], [block(12), when(cards(2), status('energyNext', 1))]),
-  S('rally_step', '整步', 'bulwark', 0, [block(3), when(attacks(1), ember(1))], [block(5), when(attacks(1), ember(1))]),
-  A('lantern_poke', '灯火突刺', 'combo', 1, [hit(7), ember(1), when(attacks(1), draw(1))], [hit(10), ember(1), when(attacks(1), draw(1))]),
+  S('rally_step', '整步', 'bulwark', 0, [block(3), when(attacks(1), block(3))], [block(5), when(attacks(1), block(3))]),
+  A('lantern_poke', '灯火突刺', 'combo', 1, [hit(7), when(attacks(1), draw(1))], [hit(10), when(attacks(1), draw(1))]),
 ]);
 add('traveler', 'uncommon', [
   S('pursuit_step', '追风步', 'combo', 0, [draw(2), when(cards(2), strength(3))], [draw(3), when(cards(2), strength(3))], { exhaust: true }),
@@ -60,7 +60,7 @@ add('traveler', 'uncommon', [
   S('thorn_stance', '刺盾姿态', 'bulwark', 1, [status('thorns', 1), { kind: 'doubleStatus', status: 'thorns', target: 'self' }, draw(1)], [status('thorns', 2), { kind: 'doubleStatus', status: 'thorns', target: 'self' }, draw(1)], { exhaust: true }),
   A('guard_breaker', '破阵刃', 'combo', 2, [hit(12), status('weak', 2, 'target'), when(attacks(1), status('vulnerable', 2, 'target'))], [hit(17), status('weak', 2, 'target'), when(attacks(1), status('vulnerable', 3, 'target'))]),
   A('lantern_flurry', '引灯连斩', 'combo', 0, [ember(-4), hit(3, { times: 3 }), draw(1)], [ember(-4), hit(4, { times: 3 }), draw(1)], { requireEmber: 4 }),
-  S('trim_lamp', '剔灯', 'bulwark', 0, [ember(-4), energy(2)], [ember(-4), energy(3)], { requireEmber: 4 }),
+  S('trim_lamp', '剔灯', 'bulwark', 0, [ember(-2), status('energyNext', 3), status('drawNext', 1)], [ember(-2), status('energyNext', 4), status('drawNext', 1)], { requireEmber: 2 }),
 ]);
 add('traveler', 'rare', [
   A('blade_tempest', '连刃风暴', 'combo', 2, [hit(4, { times: 3, aoe: true }), when(attacks(1), status('crescendo', 1))], [hit(5, { times: 3, aoe: true }), when(attacks(1), status('crescendo', 2))], { target: 'all_enemies' }),
@@ -72,7 +72,7 @@ add('traveler', 'rare', [
   A('iron_rebuke', '铁壁回敬', 'bulwark', 2, [{ kind: 'damageByBlock', mult: 2 }, status('weak', 2, 'target')], [{ kind: 'damageByBlock', mult: 2 }, status('weak', 4, 'target')]),
   S('lantern_shelter', '灯下庇护', 'bulwark', 1, [ember(-3), { kind: 'clearDebuffs' }, block(20)], [ember(-3), { kind: 'clearDebuffs' }, block(28)], { requireEmber: 3, retain: true, hideRequireText: true }),
   P('long_road', '漫长守望', 'bulwark', 2, [status('patientGuard', 8)], [status('patientGuard', 11)]),
-  A('dawn_charge', '破晓冲锋', 'combo', 2, [hit(12, { aoe: true }), ember(3), when(attacks(1), status('energyNext', 2))], [hit(16, { aoe: true }), ember(4), when(attacks(1), status('energyNext', 2))], { target: 'all_enemies' }),
+  A('dawn_charge', '破晓冲锋', 'combo', 2, [hit(12, { aoe: true }), ember(1), when(attacks(1), status('energyNext', 2))], [hit(16, { aoe: true }), ember(1), when(attacks(1), status('energyNext', 2))], { target: 'all_enemies' }),
 ]);
 
 // 拾灰者：点火、控场与消耗回收；高收益治疗和资源牌均限制重复使用。
@@ -82,11 +82,11 @@ add('picker', 'common', [
   S('smoke_screen', '烟屏', 'cinder', 1, [block(6), { kind: 'blockPerBurn', amount: 1 }, status('weak', 1, 'target')], [block(9), { kind: 'blockPerBurn', amount: 1 }, status('weak', 1, 'target')], { target: 'enemy' }),
   S('tend_coals', '拨炭', 'cinder', 1, [status('burn', 3, 'target'), draw(1)], [status('burn', 4, 'target'), draw(1)], { target: 'enemy' }),
   S('scalding_sweep', '灼灰横扫', 'cinder', 2, [status('burn', 3, 'all')], [status('burn', 3, 'all')], { target: 'all_enemies', upgradeCost: 1 }),
-  S('coal_wrap', '裹炭', 'cinder', 1, [block(8), when({ kind: 'emberAtLeast', value: 4 }, ember(2))], [block(11), when({ kind: 'emberAtLeast', value: 4 }, ember(2))]),
+  S('coal_wrap', '裹炭', 'cinder', 1, [block(8), when({ kind: 'emberAtLeast', value: 4 }, ember(1))], [block(11), when({ kind: 'emberAtLeast', value: 4 }, ember(1))]),
   A('shard_throw', '残片投掷', 'ash', 0, [hit(6), when({ kind: 'emberAtLeast', value: 3 }, ember(-2), recover(1))], [hit(9), when({ kind: 'emberAtLeast', value: 3 }, ember(-2), recover(1))], { exhaust: true }),
   S('salvage_scraps', '捡拾残页', 'ash', 1, [recover(1), block(4)], [{ kind: 'moveCard', from: 'exhaust', to: 'hand', optional: true }, block(7)]),
   S('sift_ash', '筛灰', 'ash', 1, [exhaust(1), draw(2)], [chooseExhaust(1), draw(3)]),
-  S('pocket_coals', '藏炭', 'ash', 0, [exhaust(1), ember(3)], [chooseExhaust(1), ember(3)], { exhaust: true }),
+  S('pocket_coals', '藏炭', 'ash', 0, [exhaust(1), ember(1)], [chooseExhaust(1), ember(1)], { exhaust: true }),
   A('buried_knife', '埋灰短刃', 'ash', 1, [hit(14), when({ kind: 'exhaustedThisTurn' }, { kind: 'returnExhausted', count: 1, selection: 'highestCost' })], [hit(19), when({ kind: 'exhaustedThisTurn' }, { kind: 'returnExhausted', count: 1, selection: 'highestCost' })], { exhaust: true }),
 ]);
 add('picker', 'uncommon', [
@@ -96,9 +96,9 @@ add('picker', 'uncommon', [
   A('flashpoint', '燃点', 'cinder', 1, [hit(8), when(burning, status('vulnerable', 2, 'target'))], [hit(12), when(burning, status('vulnerable', 2, 'target'))]),
   A('coal_lance', '炭火长枪', 'cinder', 2, [{ kind: 'damagePerBurn', amount: 2 }, hit(14)], [{ kind: 'damagePerBurn', amount: 3 }, hit(18)]),
   P('coal_heart', '炉灰余温', 'cinder', 1, [status('pyre', 1)], [status('pyre', 2)]),
-  S('ember_salvage', '烬中寻宝', 'ash', 1, [recover(2), ember(1)], [recover(3), ember(1)], { exhaust: true }),
+  S('ember_salvage', '烬中寻宝', 'ash', 1, [recover(2), status('energyNext', 1)], [recover(3), status('energyNext', 1)], { exhaust: true }),
   A('scrap_volley', '碎片齐射', 'ash', 1, [{ kind: 'exhaustHand', count: 1, energyPerCard: 1 }, hit(8, { aoe: true })], [{ kind: 'exhaustHand', count: 1, energyPerCard: 1, choose: true }, hit(12, { aoe: true })], { target: 'all_enemies', exhaust: true }),
-  S('ash_shell', '灰壳', 'ash', 1, [exhaust(1), block(14), ember(2)], [chooseExhaust(1), block(18), ember(2)], { exhaust: true }),
+  S('ash_shell', '灰壳', 'ash', 1, [exhaust(1), block(14), ember(1)], [chooseExhaust(1), block(18), ember(1)], { exhaust: true }),
   S('burial_veil', '葬灰帷幕', 'ash', 1, [exhaust(2), block(13), draw(1)], [chooseExhaust(2), block(18), draw(2)], { exhaust: true }),
   A('ash_carver', '刻灰刀', 'ash', 1, [hit(9), recover(1)], [hit(13), recover(1)]),
   P('sheltering_ash', '积灰护甲', 'ash', 1, [status('ashFeast', 3), status('metallicize', 3)], [status('ashFeast', 4), status('metallicize', 4)]),
@@ -107,7 +107,7 @@ add('picker', 'rare', [
   S('flashover', '火线蔓延', 'cinder', 2, [status('burn', 6, 'target'), { kind: 'spreadBurn' }], [status('burn', 8, 'target'), { kind: 'spreadBurn' }], { target: 'enemy' }),
   A('funeral_pyre', '送葬火炬', 'cinder', 2, [{ kind: 'consumeBurn', damagePer: 6 }, status('burn', 5, 'target')], [{ kind: 'consumeBurn', damagePer: 6 }, status('burn', 5, 'target')], { upgradeCost: 1 }),
   S('choking_embers', '窒息余火', 'cinder', 2, [status('burn', 6, 'all'), status('weak', 2, 'all'), { kind: 'clearDebuffs' }], [status('burn', 8, 'all'), status('weak', 3, 'all'), { kind: 'clearDebuffs' }]),
-  S('white_hot', '白热', 'cinder', 1, [{ kind: 'burnToEmber', amount: 1, energyPer: 3 }, draw(3)], [{ kind: 'burnToEmber', amount: 1, energyPer: 2 }, draw(3)], { target: 'enemy', exhaust: true }),
+  S('white_hot', '白热', 'cinder', 1, [{ kind: 'burnToEmber', amount: 1, max: 3 }, draw(3)], [{ kind: 'burnToEmber', amount: 1, max: 4 }, draw(3)], { target: 'enemy', exhaust: true }),
   S('firebreak', '隔火带', 'cinder', 3, [{ kind: 'blockPerBurn', amount: 1 }], [{ kind: 'blockPerBurn', amount: 2 }], { target: 'enemy' }),
   P('undying_furnace', '不息炉膛', 'cinder', 2, [status('emberConduit', 6)], [status('emberConduit', 9)]),
   P('ash_reserve', '灰烬储备', 'ash', 1, [block(8), status('ashRecall', 8)], [block(12), status('ashRecall', 12)]),
@@ -122,12 +122,12 @@ add('picker', 'rare', [
 add('oathbound', 'common', [
   S('staunching_guard', '止血护势', 'blood', 1, [block(7), { kind: 'heal', amount: 2 }], [block(8), { kind: 'heal', amount: 3 }]),
   S('crimson_step', '猩红步', 'blood', 0, [lose(2), block(6)], [lose(2), block(8)]),
-  A('scar_cut', '伤疤斩', 'blood', 1, [hit(8), when(wounded, ember(2))], [hit(11), when(wounded, ember(2))]),
+  A('scar_cut', '伤疤斩', 'blood', 1, [hit(8), when(wounded, ember(1))], [hit(11), when(wounded, ember(1))]),
   S('blood_insight', '痛中醒悟', 'blood', 1, [draw(2), when(wounded, block(4))], [draw(2), when(wounded, block(7))]),
   A('crimson_thrust', '猩红突刺', 'blood', 1, [hit(10), when(wounded, status('vulnerable', 2, 'target'))], [hit(14), when(wounded, status('vulnerable', 2, 'target'))]),
   S('bind_wounds', '裹伤', 'blood', 1, [block(9), when(wounded, draw(1))], [block(12), when(wounded, draw(1))]),
   A('blood_sip', '血滴', 'blood', 0, [lose(1), hit(5, { lifesteal: true })], [lose(1), hit(7, { lifesteal: true })], { exhaust: true }),
-  S('ember_pulse', '烬血脉动', 'blood', 0, [lose(2), ember(2)], [lose(2), ember(3)]),
+  S('ember_pulse', '烬血脉动', 'blood', 0, [lose(2), ember(1)], [lose(1), ember(1)]),
   A('line_breaker', '破阵横扫', 'might', 2, [status('strength', 2), hit(7, { aoe: true }), when(wounded, block(6))], [status('strength', 3), hit(10, { aoe: true }), when(wounded, block(8))], { target: 'all_enemies' }),
   A('double_punch', '双拳', 'might', 1, [hit(4, { times: 2 }), strength(1)], [hit(6, { times: 2 }), strength(1)]),
   S('battle_breath', '战息', 'might', 1, [block(7), strength(1)], [block(10), strength(2)]),
@@ -169,24 +169,24 @@ add('oathbound', 'rare', [
 add('scholar', 'common', [
   A('echo_primer', '引声刺', 'echo', 1, [hit(6), status('echo', 1)], [hit(9), status('echo', 1)], { exhaust: true }),
   S('echo_veil', '余响护幕', 'echo', 1, [block(8), when(echo, draw(1))], [block(12), when(echo, draw(1))]),
-  A('whisper_needle', '低语针', 'echo', 0, [hit(2), when(echo, ember(1))], [hit(4), when(echo, ember(1))]),
+  A('whisper_needle', '低语针', 'echo', 0, [hit(2), when(echo, block(2))], [hit(4), when(echo, block(3))]),
   A('reverberant_cut', '震音斩', 'echo', 1, [hit(9), { kind: 'blockPerHand', amount: 2, max: 8 }], [hit(12), { kind: 'blockPerHand', amount: 2, max: 12 }]),
   S('quiet_sentence', '静默句', 'echo', 1, [status('weak', 2, 'target'), draw(1)], [status('weak', 3, 'target'), draw(1)], { target: 'enemy' }),
-  A('rune_splinters', '符文碎屑', 'echo', 1, [hit(4, { aoe: true }), ember(1), when(echo, draw(1))], [hit(6, { aoe: true }), ember(2), when(echo, draw(1))], { target: 'all_enemies' }),
-  S('listen_to_ash', '听灰', 'echo', 0, [exhaust(1), draw(2), when(echo, ember(2))], [exhaust(1), draw(3), when(echo, ember(3))], { exhaust: true }),
+  A('rune_splinters', '符文碎屑', 'echo', 1, [hit(4, { aoe: true }), ember(1), when(echo, draw(1))], [hit(6, { aoe: true }), ember(1), when(echo, draw(1))], { target: 'all_enemies' }),
+  S('listen_to_ash', '听灰', 'echo', 0, [exhaust(1), draw(2), when(echo, ember(1))], [exhaust(1), draw(3), when(echo, ember(1))], { exhaust: true }),
   A('inscribed_edge', '铭文刃', 'echo', 1, [hit(6), status('vulnerable', 1, 'target'), when(echo, block(4))], [hit(9), status('vulnerable', 2, 'target'), when(echo, block(6))]),
   A('surge_glyph', '蓄光', 'focus', 1, [hit(5), block(5)], [hit(7), block(7)], { retain: true, charge: { damage: 2, block: 2 } }),
   S('folded_ward', '折页护符', 'focus', 0, [block(3), when(echo, status('energyNext', 1))], [block(5), when(echo, status('energyNext', 1))], { retain: true, charge: { block: 2 }, exhaust: true }),
   S('patient_study', '耐心研读', 'focus', 1, [draw(2)], [draw(3)], { retain: true }),
-  A('stored_spark', '封存火花', 'focus', 0, [hit(4), ember(1), status('energyNext', 1)], [hit(6), ember(2), status('energyNext', 1)], { retain: true, exhaust: true }),
+  A('stored_spark', '封存火花', 'focus', 0, [hit(4), status('energyNext', 1)], [hit(6), status('energyNext', 1)], { retain: true, exhaust: true }),
   S('measured_breath', '调息', 'focus', 1, [block(8), status('energyNext', 1)], [block(11), status('energyNext', 1)]),
   A('delayed_thrust', '迟发刺', 'focus', 1, [hit(9), when(charged, status('vulnerable', 1, 'target'))], [hit(12), when(charged, status('vulnerable', 2, 'target'))], { retain: true, charge: { damage: 2 } }),
-  S('ink_reserve', '储墨', 'focus', 1, [block(5), ember(2), when(echo, status('energyNext', 1))], [block(8), ember(3), when(echo, status('energyNext', 1))], { retain: true }),
+  S('ink_reserve', '储墨', 'focus', 1, [block(5), when(echo, status('energyNext', 1))], [block(8), when(echo, status('energyNext', 1))], { retain: true }),
 ]);
 add('scholar', 'uncommon', [
   S('echo_recall', '回声归页', 'echo', 1, [{ kind: 'moveCard', from: 'discard', to: 'draw', filter: 'action' }, status('echo', 1)], [{ kind: 'moveCard', from: 'discard', to: 'draw', filter: 'action' }, status('echo', 2)], { exhaust: true }),
   A('refracted_blade', '折光刃', 'echo', 1, [when(echo, { kind: 'doubleStatus', status: 'vulnerable' }), hit(6, { times: 2 })], [when(echo, { kind: 'doubleStatus', status: 'vulnerable' }), hit(8, { times: 2 })]),
-  S('harmonic_shield', '和声盾', 'echo', 1, [block(11), when(echo, ember(3))], [block(15), when(echo, ember(4))]),
+  S('harmonic_shield', '和声盾', 'echo', 1, [block(11), when(echo, ember(1))], [block(15), when(echo, ember(1))]),
   A('resounding_bell', '鸣钟', 'echo', 2, [hit(16, { aoe: true }), when(echo, status('energyNext', 1))], [hit(22, { aoe: true }), when(echo, status('energyNext', 2))], { target: 'all_enemies' }),
   S('woven_words', '编织咒语', 'echo', 1, [draw(2), { kind: 'blockPerHand', amount: 2, max: 12 }], [draw(3), { kind: 'blockPerHand', amount: 2, max: 16 }]),
   P('opening_chord', '开篇和弦', 'echo', 1, [status('echo', 2), block(6)], [status('echo', 3), block(8)]),
@@ -201,7 +201,7 @@ add('scholar', 'uncommon', [
 add('scholar', 'rare', [
   P('silent_prelude', '寂静序曲', 'echo', 2, [status('chargedEcho', 6)], [status('chargedEcho', 9)]),
   A('endless_sentence', '长句终结', 'echo', 2, [hit(5, { times: 3 }), when(echo, draw(2))], [hit(7, { times: 3 }), when(echo, draw(3))]),
-  S('grand_recitation', '宏大咏唱', 'echo', 1, [draw(3), ember(3), status('echo', 1)], [draw(4), ember(4), status('echo', 1)], { exhaust: true }),
+  S('grand_recitation', '宏大咏唱', 'echo', 1, [draw(3), ember(2), status('echo', 1)], [draw(4), ember(2), status('echo', 1)], { exhaust: true }),
   A('shattered_chorus', '破碎合唱', 'echo', 2, [{ kind: 'consumeVulnerable', damagePer: 6, aoe: true }, hit(18, { aoe: true })], [{ kind: 'consumeVulnerable', damagePer: 8, aoe: true }, hit(26, { aoe: true })], { target: 'all_enemies' }),
   P('living_manuscript', '活页秘典', 'echo', 2, [status('repriseStudy', 2)], [status('repriseStudy', 3)]),
   A('falling_stars', '群星坠落', 'focus', 2, [hit(14, { aoe: true }), status('vulnerable', 2, 'all'), status('energyNext', 1)], [hit(18, { aoe: true }), status('vulnerable', 3, 'all'), status('energyNext', 1)], { target: 'all_enemies', retain: true, charge: { damage: 3 } }),
@@ -215,7 +215,7 @@ add('scholar', 'rare', [
 
 // 余烬接口：血誓者以失血换余烬、余烬不足时用生命代付；学者把余烬花在回响与蓄力上。
 add('oathbound', 'common', [
-  S('blood_kindling', '血燃', 'blood', 1, [block(7), when(wounded, ember(3))], [block(10), when(wounded, ember(4))]),
+  S('blood_kindling', '血燃', 'blood', 1, [block(7), when(wounded, ember(1))], [block(10), when(wounded, ember(1))]),
 ]);
 add('oathbound', 'uncommon', [
   P('ember_blood_oath', '烬血誓约', 'blood', 1, [status('emberOath', 2)], [status('emberOath', 3)]),

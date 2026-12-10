@@ -160,7 +160,7 @@ function playFight(cs: CombatState, replacementCount: number): FightResult {
       for (const e of cs.enemies) cs = enemyAct(cs, e.id).state;
       if (cs.outcome === 'ongoing') cs = startPlayerTurn(cs).state;
     }
-    if (!Number.isFinite(cs.player.hp) || !Number.isFinite(cs.player.energy) || cs.player.energy < 0) { invalid = true; break; }
+    if (!Number.isFinite(cs.player.hp) || !Number.isFinite(cs.player.ember) || cs.player.ember < 0) { invalid = true; break; }
   }
   return { outcome: cs.outcome, hpLost: startingHp - cs.player.hp, turns: cs.turn, actions, cardsPlayed, replacementPlays, invalid };
 }

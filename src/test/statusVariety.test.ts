@@ -47,16 +47,16 @@ describe('状态牌各有处理方式', () => {
   it('黏液付1能量清除；不打则正常进弃牌堆，能量不足不能清除', () => {
     const cs = battle(); cs.player.hand = [card('slime')];
     const played = playCard(cs,'slime',null).state;
-    expect(played.player.energy).toBe(2); expect(played.player.exhaust).toEqual([card('slime')]);
+    expect(played.player.ember).toBe(2); expect(played.player.exhaust).toEqual([card('slime')]);
     expect(played.player.skillsPlayedThisTurn).toBe(0);
     expect(endPlayerTurn(cs).state.player.discard).toEqual([card('slime')]);
-    cs.player.energy=0; expect(playCard(cs,'slime',null).state).toBe(cs);
+    cs.player.ember=0; expect(playCard(cs,'slime',null).state).toBe(cs);
     expect(describeCard(card('slime'),null)).toContain('打出以清除此状态牌');
   });
   it('缠缚0费随机弃其他手牌，回响重复弃牌但实体只消耗一次；空手可解开', () => {
     const cs = battle(); cs.player.hand=[card('tangle'),card('strike'),card('defend')]; cs.player.statuses.echo=1;
     const after=playCard(cs,'tangle',null).state;
-    expect(after.player.energy).toBe(3); expect(after.player.exhaust).toEqual([card('tangle')]);
+    expect(after.player.ember).toBe(3); expect(after.player.exhaust).toEqual([card('tangle')]);
     expect(after.player.discard.map(c=>c.defId).sort()).toEqual(['defend','strike']);
     expect(after.player.hand).toHaveLength(0); expect(after.player.cardsPlayedThisTurn).toBe(2);
     expect(playCard(after,'tangle',null).state).toBe(after);

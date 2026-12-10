@@ -34,7 +34,7 @@ function fight(cs:CombatState,id:string){
   if(move){const card=cs.player.hand.find(c=>c.uid===move.uid)!;const step=playCard(cs,move.uid,move.target,move.replayUid);if(step.state===cs){invalid=true;break;}plays+=Number(card.defId===id);cs=step.state;}
   else{cs=endPlayerTurn(cs).state;for(const e of cs.enemies)cs=enemyAct(cs,e.id).state;if(cs.outcome==='ongoing')cs=startPlayerTurn(cs).state;}
   const cards=[cs.player.hand,cs.player.draw,cs.player.discard,cs.player.exhaust].flat();
-  if(new Set(cards.map(c=>c.uid)).size!==cards.length||cs.player.energy<0||cs.player.ember<0||!Number.isFinite(cs.player.hp)){invalid=true;break;}
+  if(new Set(cards.map(c=>c.uid)).size!==cards.length||cs.player.ember<0||cs.player.ember<0||!Number.isFinite(cs.player.hp)){invalid=true;break;}
  }
  return{win:cs.outcome==='won',stalled:cs.outcome==='ongoing',invalid,plays,hpLoss:(hp-cs.player.hp)/hp,turns:cs.turn};
 }

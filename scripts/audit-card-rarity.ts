@@ -41,7 +41,7 @@ function fight(cs: CombatState) {
    for (const e of cs.enemies) cs = enemyAct(cs, e.id).state;
    if (cs.outcome === 'ongoing') cs = startPlayerTurn(cs).state;
   }
-  if (![cs.player.hp, cs.player.energy, ...cs.enemies.map(e => e.hp)].every(n => Number.isFinite(n) && n >= 0)) { invalid = true; break; }
+  if (![cs.player.hp, cs.player.ember, ...cs.enemies.map(e => e.hp)].every(n => Number.isFinite(n) && n >= 0)) { invalid = true; break; }
  }
  return { won: cs.outcome === 'won', stalled: cs.outcome === 'ongoing', invalid, hpLoss: startHp - cs.player.hp, turns: cs.turn, plays };
 }

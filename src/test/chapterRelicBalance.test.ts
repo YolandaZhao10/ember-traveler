@@ -31,32 +31,34 @@ function victory(relics: string[], tier: 'normal' | 'elite' = 'normal') {
 describe('章节遗物的资源与恢复边界', () => {
   it('主齿轮一回合打八张牌也只奖励一次，下一回合恢复计数', () => {
     let cs = battle(['clocktower_gear']); cs.player.hand = [];
-    const energy = cs.player.energy, draw = cs.player.draw.length;
+    const energy = cs.player.ember, draw = cs.player.draw.length;
     let procs = 0;
     for (let i = 0; i < 8; i++) {
       const step = playInjected(cs, 'quick_stab', `hit-${i}`); cs = step.state;
       procs += step.events.filter(e => e.type === 'relic' && e.relicId === 'clocktower_gear').length;
     }
     expect(procs).toBe(1);
-    expect(cs.player.energy - energy).toBe(1);
+    expect(cs.player.ember - energy).toBe(1);
     expect(draw - cs.player.draw.length).toBe(1);
     expect(cs.player.block).toBeGreaterThanOrEqual(5);
     expect(cs.player.block).toBeLessThanOrEqual(6);
     cs = next(cs); cs.player.hand = [];
+    const turnStart = cs.player.ember;
     for (let i = 0; i < 4; i++) cs = playInjected(cs, 'quick_stab', `again-${i}`).state;
-    expect(cs.player.energy).toBe(4);
+    expect(cs.player.ember - turnStart).toBe(1);
     expect(cs.player.block).toBeLessThanOrEqual(6);
   });
 
-  it('大摆锤六回合最多返三能量，偶数回合解除虚弱而不继续增加抽牌', () => {
+  it('大摆锤六回合最多返三点余烬，偶数回合解除虚弱而不继续增加抽牌', () => {
     let cs = battle(['belltower_pendulum']);
-    let bonusEnergy = cs.player.energy - 3;
+    let bonusEnergy = cs.player.ember - 3;
     expect(cs.player.hand.length).toBe(5);
     for (let turn = 2; turn <= 6; turn++) {
       cs = endPlayerTurn(cs).state;
       cs.player.statuses.weak = 2;
+      const before = cs.player.ember;
       cs = startPlayerTurn(cs).state;
-      bonusEnergy += cs.player.energy - 3;
+      bonusEnergy += cs.player.ember - before - 3;
       expect(cs.player.hand.length).toBe(5);
       expect(cs.player.statuses.weak).toBe(turn % 2 === 0 ? 1 : 2);
     }
@@ -67,27 +69,30 @@ describe('章节遗物的资源与恢复边界', () => {
     let cs = battle(['deep_archive']);
     expect(cs.player.hand.length).toBeLessThanOrEqual(7);
     for (let i = 0; i < 4; i++) {
+      const before = cs.player.ember;
       cs = next(cs);
       expect(cs.player.hand.length).toBe(6);
-      expect(cs.player.energy).toBe(3);
+      expect(cs.player.ember - before).toBe(3);
     }
   });
 
-  it('万炉动力核每回合首次消耗只返一能量，连耗不会反复供能', () => {
+  it('万炉动力核每回合首次消耗只返一点余烬，连耗不会反复供能', () => {
     let cs = battle(['foundry_core']); cs.player.hand = [];
-    const before = cs.player.energy;
+    const before = cs.player.ember;
     for (let i = 0; i < 4; i++) cs = playInjected(cs, 'pick_up', `exhaust-${i}`).state;
-    expect(cs.player.energy - before).toBe(1);
+    expect(cs.player.ember - before).toBe(1);
     cs = next(cs); cs.player.hand = [];
+    const turnStart = cs.player.ember;
     cs = playInjected(cs, 'pick_up', 'next-exhaust').state;
-    expect(cs.player.energy).toBe(4);
+    expect(cs.player.ember - turnStart).toBe(1);
   });
 
   it('王冠开局状态、王灯与罗盘开局供能受到章奖上限约束', () => {
     expect(battle(['royal_ash_crown']).enemies.every(e => (e.statuses.burn ?? 0) <= 8)).toBe(true);
     expect(battle(['starfire_seal']).enemies.every(e => (e.statuses.burn ?? 0) <= 10)).toBe(true);
-    expect(battle(['crowned_lantern']).player.energy).toBeLessThanOrEqual(4);
-    expect(battle(['comet_compass']).player.energy).toBeLessThanOrEqual(5);
+    // 开局 3 点添火之外：王灯最多再给 3 点，罗盘最多 2 点。
+    expect(battle(['crowned_lantern']).player.ember).toBeLessThanOrEqual(6);
+    expect(battle(['comet_compass']).player.ember).toBeLessThanOrEqual(5);
     expect(battle(['furnace_crown']).player.statuses.strength).toBeLessThanOrEqual(3);
     expect(battle(['astral_crown']).player.statuses.strength).toBeLessThanOrEqual(4);
     expect(battle(['gatekeeper_aegis']).player.statuses.dexterity ?? 0).toBe(0);
@@ -140,7 +145,7 @@ describe('章节遗物的资源与恢复边界', () => {
     cs = playInjected(cs, 'defend', 'shield-a').state;
     cs = playInjected(cs, 'defend', 'shield-b').state;
     expect(cs.player.block).toBe(10);
-    expect(cs.player.energy).toBe(1);
+    expect(cs.player.ember).toBe(4);
     cs = endPlayerTurn(cs).state;
     expect(cs.player.hp).toBe(36);
     expect(endPlayerTurn(cs).state).toBe(cs);

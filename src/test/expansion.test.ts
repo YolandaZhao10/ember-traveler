@@ -18,7 +18,7 @@ const card = (id: string, upgraded = false, uid = id): CardInstance => ({ uid, d
 function battle(id: string, upgraded = false) {
   const cs = createCombat('content', ['furnace_drone', 'chain_guard'], 'normal', [card(id, upgraded)], 60, 80, [], makeRng('CONTENT', 'combat'), 100).state;
   cs.enemies.forEach(e => { e.hp = e.maxHp = 10000; e.statuses = { burn: 4 }; });
-  cs.player.energy = 20; cs.player.ember = 8; cs.player.block = 5;
+  cs.player.ember = 28; cs.player.block = 5;
   cs.player.attacksPlayedThisTurn = 2; cs.player.cardsPlayedThisTurn = 2; cs.player.hpLostThisTurn = 4;
   cs.player.hand.push(...Array.from({ length: 3 }, (_, i) => card('defend', false, `h${i}`)));
   cs.player.draw = Array.from({ length: 10 }, (_, i) => card('strike', false, `d${i}`));

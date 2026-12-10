@@ -9,6 +9,7 @@ import { Backdrop } from '../components/Art';
 import { MapInk, useMapInk } from '../components/MapInk';
 import { mapNoteScope, MAX_MAP_STROKES, useMapNotes, writeMapNotes, type MapNotes } from '../mapNotes';
 import { getState, travel, useGame } from '../store';
+import { JourneyMapScreen } from './JourneyMapScreen';
 
 const ICONS: Record<MapNode['type'], string> = {
   combat: '⚔',
@@ -22,7 +23,13 @@ const ROW_HEIGHT = 60;
 const TOP_SPACE = 72;
 const BOTTOM_SPACE = 48;
 
+/** 旅途区域图与旧的逐层路线图（终章、旧存档）共用入口。 */
 export function MapScreen({ preview = false }: { preview?: boolean }) {
+  const { run } = useGame();
+  return run?.map.kind === 'journey' ? <JourneyMapScreen preview={preview} /> : <RouteMapScreen preview={preview} />;
+}
+
+function RouteMapScreen({ preview = false }: { preview?: boolean }) {
   const { run } = useGame();
   const wrap = useRef<HTMLDivElement>(null);
   const [selectedId, selectNode] = useState<string | null>(null);

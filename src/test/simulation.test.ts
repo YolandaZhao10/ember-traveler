@@ -4,6 +4,8 @@ import { EVENTS } from '../data/events';
 import { viewCard } from '../engine/cards';
 import { aliveEnemies, canPlayCard } from '../engine/combat';
 import { availableNodes } from '../engine/map';
+import { isExplored, journeyPath } from '../engine/journey';
+import { botDestination } from './journeyBot';
 import { makeRng, nextFloat, pick } from '../engine/rng';
 import * as R from '../engine/run';
 import { CHARACTER_LIST } from '../data/characters';
@@ -55,9 +57,9 @@ export function playRun(seed: string, character: CharacterId = 'traveler'): RunS
         run = R.enterNextChapter(run);
         break;
       case 'map': {
-        const opts = availableNodes(run.map, run.currentNodeId);
-        expect(opts.length).toBeGreaterThan(0);
-        run = R.travelTo(run, pick(rng, opts));
+        const target = botDestination(run, rng);
+        expect(target).not.toBeNull();
+        run = R.travelTo(run, target!);
         break;
       }
       case 'combat':
@@ -116,7 +118,7 @@ export function playRun(seed: string, character: CharacterId = 'traveler'): RunS
 }
 
 describe('完整一局模拟', () => {
-  it('新局首战后只能进入第 2 层，刷新奖励也不会跳到第 8 层', () => {
+  it('新局首战后只能沿路去相邻地点（第 2 层），走不到的远处地点不能直接进入', () => {
     let run = R.newRun('ARTCHECK');
     run = R.travelTo(run, run.map.startIds[0]);
     expect(run.floor).toBe(0);
@@ -125,10 +127,11 @@ describe('完整一局模拟', () => {
     run = R.rewardLeave(JSON.parse(JSON.stringify(run)));
     const next = availableNodes(run.map, run.currentNodeId);
     expect(next.length).toBeGreaterThan(0);
-    expect(next.every((id) => run.map.nodes[id].row === 1)).toBe(true);
-    const eighth = Object.values(run.map.nodes).find((n) => n.row === 7)!;
-    expect(R.travelTo(run, eighth.id)).toBe(run);
-    expect(R.travelTo(run, next[0]).floor).toBe(1);
+    expect(next).toEqual(run.map.nodes[run.currentNodeId!].next);
+    const far = Object.values(run.map.nodes).find((n) => !isExplored(run, n.id) && !journeyPath(run, n.id))!;
+    expect(R.travelTo(run, far.id)).toBe(run);
+    const fresh = next.find((id) => !isExplored(run, id))!;
+    expect(R.travelTo(run, fresh).floor).toBe(1);
   });
 
   it('30 个种子都能正常走到死亡或通关', () => {

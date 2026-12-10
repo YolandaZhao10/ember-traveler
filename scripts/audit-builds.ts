@@ -19,7 +19,7 @@ function fight(cs:CombatState){
   const move=planMove(cs,{depth:Number(arg('--depth')??3),width:Number(arg('--width')??3),engines:true});
   if(move){if(Object.values(resources).includes(cs.player.hand.find(c=>c.uid===move.uid)!.defId))resourcePlays++;const next=playCard(cs,move.uid,move.target,move.replayUid).state;if(next===cs){invalid=true;break;}cs=next;}
   else{cs=endPlayerTurn(cs).state;for(const e of cs.enemies)cs=enemyAct(cs,e.id).state;if(cs.outcome==='ongoing')cs=startPlayerTurn(cs).state;}
-  if(!Number.isFinite(cs.player.hp)||cs.player.energy<0||cs.enemies.some(e=>e.hp<0||e.damageGuard&&e.damageGuard.lost>e.damageGuard.limit)){invalid=true;break;}
+  if(!Number.isFinite(cs.player.hp)||cs.player.ember<0||cs.enemies.some(e=>e.hp<0||e.damageGuard&&e.damageGuard.lost>e.damageGuard.limit)){invalid=true;break;}
  }
  return{resourcePlays,won:cs.outcome==='won',stalled:cs.outcome==='ongoing',invalid,turns:cs.turn,hpLoss:(hp-cs.player.hp)/hp,enemyLeft:cs.enemies.reduce((s,e)=>s+e.hp,0)/total};
 }

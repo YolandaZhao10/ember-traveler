@@ -189,6 +189,8 @@ export function describeEffects(effects: Effect[], ctx: DescribeContext | null, 
     player: { ...ctx.player, hand: ctx.player.hand.map(c => ({ ...c })), statuses: { ...ctx.player.statuses }, turnFlags: { ...ctx.player.turnFlags } },
     target: ctx.target ? { ...ctx.target, statuses: { ...ctx.target.statuses } } : null,
   };
+  // 余烬也是费用：结算时已先付过这张牌的费用，预览按付完后剩下的余烬计算。
+  if (ctx && view) ctx.player.ember = Math.max(0, ctx.player.ember - Math.max(0, view.cost));
   const previewStrength = (amount: number) => {
     if (!ctx || amount <= 0) return;
     if (ctx.relics.includes('war_horn') && !ctx.player.turnFlags.warHorn) {
@@ -275,7 +277,7 @@ export function describeEffects(effects: Effect[], ctx: DescribeContext | null, 
         previewStrength(e.amount);
         break;
       case 'doubleEmber':
-        parts.push(`余烬翻倍${ctx ? `（${ctx.player.ember} → ${Math.min(EMBER_MAX, ctx.player.ember * 2)}）` : ''}`);
+        parts.push(`余烬翻倍${e.max === undefined ? '' : `（最多获得 ${e.max} 点）`}${ctx ? `（${ctx.player.ember} → ${Math.min(EMBER_MAX, ctx.player.ember + Math.min(ctx.player.ember, e.max ?? Infinity))}）` : ''}`);
         break;
       case 'discardRandom':
         parts.push(e.count === 'all' ? '弃置所有手牌' : e.choose ? `选择 ${e.count} 张手牌弃置` : `随机弃置 ${e.count} 张手牌`);
@@ -357,15 +359,21 @@ export function describeEffects(effects: Effect[], ctx: DescribeContext | null, 
         parts.push(`手中所有蓄力牌立即蓄力 ${e.amount} 回合`);
         break;
       case 'energy':
-        parts.push(`获得 ${e.amount} 点能量`);
+        parts.push(`获得 ${e.amount} 点余烬`);
         break;
       case 'gainEmber':
         if (e.perSignature) {
           const s = signatureEachText(character, e.perSignature);
-          const limit = [s.heavy ? `${s.heavy.label}获得 ${s.heavy.value} 点` : '', e.signatureMax === undefined ? '' : `最多 ${e.signatureMax} 点`].filter(Boolean).join('，');
-          const earned = ctx ? Math.min(signatureCount(ctx.player) * e.perSignature, e.signatureMax ?? Infinity) : null;
+          const max = e.signatureMax ?? Infinity;
+          // 一次动作就到上限时，不再写「每次多少、大额多少」，直接写完成一次就给满。
+          const once = s.value >= max;
+          const limit = once ? '' : [s.heavy && s.heavy.value < max ? `${s.heavy.label}获得 ${s.heavy.value} 点` : '', Number.isFinite(max) ? `最多 ${max} 点` : ''].filter(Boolean).join('，');
+          const earned = ctx ? Math.min(signatureCount(ctx.player) * e.perSignature, max) : null;
           const total = earned === null ? null : e.amount + earned + (e.amount + earned > 0 && ctx!.relics.includes('ash_hourglass') ? 1 : 0);
-          parts.push(`${e.amount > 0 ? `获得 ${e.amount} 点余烬，` : ''}本回合${s.each}获得 ${s.value} 点余烬${limit ? `（${limit}）` : ''}${total !== null ? `（当前共 ${total} 点）` : ''}`);
+          const rule = once
+            ? `${condText({ kind: 'signatureThisTurnAtLeast', value: s.value / e.perSignature }, character)}，获得 ${max} 点余烬`
+            : `本回合${s.each}获得 ${s.value} 点余烬`;
+          parts.push(`${e.amount > 0 ? `获得 ${e.amount} 点余烬，` : ''}${rule}${limit ? `（${limit}）` : ''}${total !== null ? `（当前共 ${total} 点）` : ''}`);
           if (ctx && total) ctx.player.ember = Math.min(EMBER_MAX, ctx.player.ember + total);
         } else if (e.amount >= 0) {
           const bonus = (e.amount > 0 ? chargeEmber : 0) + (ctx && e.amount > 0 && ctx.relics.includes('ash_hourglass') ? 1 : 0);
@@ -402,9 +410,13 @@ export function describeEffects(effects: Effect[], ctx: DescribeContext | null, 
           // 已并入续势那一句。
         } else if (e.status === 'comboFlow' && e.target === 'self') {
           const guard = effects.find((x): x is Extract<Effect, { kind: 'status' }> => x.kind === 'status' && x.status === 'comboBlock');
-          parts.push(`每回合打出第 3 张攻击牌后，获得 ${e.amount} 点能量${guard ? `和 ${guard.amount} 点格挡` : ''}。回响与镜像重放也计数`);
-        } else if (e.status === 'energyNext' && e.target === 'self' && e.plain) {
-          parts.push(`下回合获得 ${e.amount} 点能量`);
+          parts.push(`每回合打出第 3 张攻击牌后，获得 ${e.amount} 点余烬${guard ? `和 ${guard.amount} 点格挡` : ''}。回响与镜像重放也计数`);
+        } else if (e.status === 'energyNext' && e.target === 'self') {
+          parts.push(`下回合获得 ${e.amount} 点余烬`);
+        } else if (e.status === 'drawNext' && e.target === 'self') {
+          parts.push(`下回合多抽 ${e.amount} 张牌`);
+        } else if (e.status === 'freeIgnite' && e.target === 'self') {
+          parts.push('本回合点燃卡牌不额外支付余烬');
         } else if ((STATUSES[e.status].kind === 'power' || ['guardOnce', 'tempThorns', 'blockNext', 'barricadeOnce'].includes(e.status)) && e.target === 'self') {
           parts.push(statusDescription(e.status, e.amount, character).replace(/。$/, ''));
         } else if (e.target === 'self') {
@@ -432,7 +444,7 @@ export function describeEffects(effects: Effect[], ctx: DescribeContext | null, 
           : null;
         const segs: string[] = [e.choose && e.count !== 'all' ? `选择手牌中 ${e.count} 张牌消耗` : `消耗${what}`];
         if (e.damagePerCard) segs.push(`每消耗一张造成 ${dmgText(e.damagePerCard, ctx)} 点伤害${n !== null ? `（当前 ${n} 张）` : ''}`);
-        if (e.energyPerCard) segs.push(`每消耗一张获得 ${e.energyPerCard} 点能量`);
+        if (e.energyPerCard) segs.push(`每消耗一张获得 ${e.energyPerCard} 点余烬`);
         parts.push(segs.join('，'));
         break;
       }
@@ -465,7 +477,7 @@ export function describeEffects(effects: Effect[], ctx: DescribeContext | null, 
           if (layers > 0) delete ctx.target.statuses.burn;
           ctx.player.ember += current;
         }
-        parts.push(`消耗目标所有燃烧：每层获得 ${e.amount} 点余烬${e.max === undefined ? '' : `（基础上限 ${e.max} 点）`}${current !== null ? `（当前获得 ${current} 点余烬）` : ''}${e.energyPer ? `，每 ${e.energyPer} 层获得 1 点能量` : ''}`);
+        parts.push(`消耗目标所有燃烧：每层获得 ${e.amount} 点余烬${e.max === undefined ? '' : `（基础上限 ${e.max} 点）`}${current !== null ? `（当前获得 ${current} 点余烬）` : ''}${e.energyPer ? `，每 ${e.energyPer} 层获得 1 点余烬` : ''}`);
         break;
       }
       case 'burnTick':
@@ -497,7 +509,7 @@ export function describeEffects(effects: Effect[], ctx: DescribeContext | null, 
         }
         break;
       case 'replayDiscard':
-        parts.push('选择弃牌堆中一张攻击或技能，免能量重放一次（不能选择重放或牌堆选牌效果的牌；其他代价照付，原牌结算后弃置或消耗）');
+        parts.push('选择弃牌堆中一张攻击或技能，免费重放一次（不能选择重放或牌堆选牌效果的牌；其他代价照付，原牌结算后弃置或消耗）');
         break;
       case 'moveCard': {
         const source = e.from === 'draw' ? '抽牌堆' : e.from === 'exhaust' ? '消耗区' : '弃牌堆';

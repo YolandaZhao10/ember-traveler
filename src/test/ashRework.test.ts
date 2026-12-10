@@ -14,7 +14,7 @@ function battle(id: string, upgraded: boolean, others: string[] = []): CombatSta
   cs.enemies[0].hp = cs.enemies[0].maxHp = 1000;
   cs.player.hand = [card(id, 'src', upgraded), ...others.map((o, i) => card(o, `h${i}`))];
   cs.player.draw = Array.from({ length: 30 }, (_, i) => card('defend', `d${i}`));
-  cs.player.discard = []; cs.player.exhaust = []; cs.player.energy = 3;
+  cs.player.discard = []; cs.player.exhaust = []; cs.player.ember = 3;
   return cs;
 }
 const play = (cs: CombatState, choice?: Parameters<typeof playCard>[3]) => {
@@ -24,29 +24,30 @@ const play = (cs: CombatState, choice?: Parameters<typeof playCard>[3]) => {
 };
 
 describe('拾灰者灰烬路线五张牌的调整', () => {
-  it.each([false, true])('灰壳：罕见；余烬基础和升级都是 2，格挡 14/18，升级后仍可自选（升级=%s）', up => {
+  it.each([false, true])('灰壳：罕见；余烬基础和升级都是 1（返还费用），格挡 14/18，升级后仍可自选（升级=%s）', up => {
     expect([CARDS.ash_shell.rarity, CARDS.ash_shell.cost, CARDS.ash_shell.owner]).toEqual(['uncommon', 1, 'picker']);
-    expect(text('ash_shell', up)).toBe(up ? '选择手牌中 1 张牌消耗，获得 18 点格挡，获得 2 点余烬。消耗。' : '消耗手牌中随机 1 张牌，获得 14 点格挡，获得 2 点余烬。消耗。');
+    expect(text('ash_shell', up)).toBe(up ? '选择手牌中 1 张牌消耗，获得 18 点格挡，获得 1 点余烬。消耗。' : '消耗手牌中随机 1 张牌，获得 14 点格挡，获得 1 点余烬。消耗。');
     const after = play(battle('ash_shell', up, ['strike', 'ashes']), up ? { exhaust: [['h1']] } : undefined);
-    expect([after.player.block, after.player.ember]).toEqual([up ? 18 : 14, 2]);
+    expect([after.player.block, after.player.ember]).toEqual([up ? 18 : 14, 3]);
     if (up) expect(after.player.exhaust.map(c => c.uid)).toEqual(['h1', 'src']);
   });
 
-  it.each([false, true])('拾取：抽 2 张牌，获得 1/2 点余烬，消耗（升级=%s）', up => {
-    expect(text('pick_up', up)).toBe(`抽 2 张牌，获得 ${up ? 2 : 1} 点余烬。消耗。`);
+  it.each([false, true])('拾取：抽 2 张牌，下回合获得 1/2 点余烬，消耗（升级=%s）', up => {
+    // 余烬改为下回合到账：0 费又返余烬的牌若当场到账，会和「取回」牌组成同一回合内的无限循环。
+    expect(text('pick_up', up)).toBe(`抽 2 张牌，下回合获得 ${up ? 2 : 1} 点余烬。消耗。`);
     const after = play(battle('pick_up', up));
-    expect([after.player.hand.length, after.player.ember, after.player.energy, after.player.exhaust.map(c => c.uid)]).toEqual([2, up ? 2 : 1, 3, ['src']]);
+    expect([after.player.hand.length, after.player.ember, after.player.statuses.energyNext, after.player.exhaust.map(c => c.uid)]).toEqual([2, 3, up ? 2 : 1, ['src']]);
   });
 
   it('拾取是拾灰者的初始牌：新开局与按 id 存放的旧存档牌都读到新效果', () => {
     expect(CHARACTERS.picker.starterDeck).toContain('pick_up');
     const run = R.newRun('ASH-REWORK', 'picker');
     const starter = run.deck.find(c => c.defId === 'pick_up')!;
-    expect(describeCard(starter, null)).toBe('抽 2 张牌，获得 1 点余烬。消耗。');
+    expect(describeCard(starter, null)).toBe('抽 2 张牌，下回合获得 1 点余烬。消耗。');
     // 旧存档里只存 defId 与是否升级，读出来就是当前定义。
     const old: CardInstance = JSON.parse(JSON.stringify({ uid: 'old-save', defId: 'pick_up', upgraded: true }));
-    expect(describeCard(old, null)).toBe('抽 2 张牌，获得 2 点余烬。消耗。');
-    expect(viewDef('pick_up', true).effects).toEqual([{ kind: 'draw', amount: 2 }, { kind: 'gainEmber', amount: 2 }]);
+    expect(describeCard(old, null)).toBe('抽 2 张牌，下回合获得 2 点余烬。消耗。');
+    expect(viewDef('pick_up', true).effects).toEqual([{ kind: 'draw', amount: 2 }, { kind: 'status', status: 'energyNext', amount: 2, target: 'self' }]);
   });
 
   it.each([false, true])('灰烬盛宴：每次消耗获得 5/8 点格挡，前 2 次消耗各抽 1 张不变（升级=%s）', up => {
@@ -71,7 +72,7 @@ describe('拾灰者灰烬路线五张牌的调整', () => {
       const after = play(cs);
       expect(after.player.hand, `已消耗 ${exhausted}`).toHaveLength(exhausted + (up ? 1 : 0));
       expect(after.player.turnFlags['converted:exhausts'] ?? 0).toBe(exhausted);
-      expect(after.player.energy).toBe(3);
+      expect(after.player.ember).toBe(3);
     }
   });
 
@@ -98,7 +99,7 @@ describe('拾灰者灰烬路线五张牌的调整', () => {
     const res = playCard(cs, 'src', null);
     expect(res.pending).toBeUndefined();
     const p = res.state.player;
-    expect([p.hp, p.energy, p.exhaust.length, p.hand.length]).toEqual([52, up ? 2 : 1, 3, 1]);
+    expect([p.hp, p.ember, p.exhaust.length, p.hand.length]).toEqual([52, up ? 2 : 1, 3, 1]);
     expect(res.state.rng).not.toEqual(cs.rng);
   });
 

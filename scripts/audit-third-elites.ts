@@ -45,7 +45,7 @@ function fight(cs: CombatState) {
    if(cs.outcome==='ongoing')cs=startPlayerTurn(cs).state;
   }
   damageTaken+=Math.max(0,beforeHp-cs.player.hp);
-  if(!Number.isFinite(cs.player.hp)||!Number.isFinite(cs.player.energy)||cs.player.energy<0) {invalid=true;break;}
+  if(!Number.isFinite(cs.player.hp)||!Number.isFinite(cs.player.ember)||cs.player.ember<0) {invalid=true;break;}
  }
  return {won:cs.outcome==='won',stalled:cs.outcome==='ongoing',invalid,hpLost:startingHp-cs.player.hp,hpLossRatio:(startingHp-cs.player.hp)/startingHp,damageTaken,turns:cs.turn,cardsPlayed,enemyHpLeft:cs.enemies.reduce((s,e)=>s+e.hp,0)};
 }

@@ -42,7 +42,7 @@ for(const spec of cases)for(const upgraded of [false,true]){
     replays+=step.events.filter(e=>e.type==='cardPlayed'&&e.name.startsWith('血誓重演')).length;
     cs=step.state;plays++;actions++;
     const all=[cs.player.hand,cs.player.draw,cs.player.discard,cs.player.exhaust].flat();
-    if(new Set(all.map(c=>c.uid)).size!==all.length||cs.player.energy<0||cs.player.ember<0||!Number.isFinite(cs.player.hp)){invalid++;break;}
+    if(new Set(all.map(c=>c.uid)).size!==all.length||cs.player.ember<0||cs.player.ember<0||!Number.isFinite(cs.player.hp)){invalid++;break;}
    }
    maxTurnPlays=Math.max(maxTurnPlays,plays);if(plays>=200)limitHits++;
    cs=endPlayerTurn(cs).state;maxHeal=Math.max(maxHeal,cs.player.hp-hp);cs=startPlayerTurn(cs).state;

@@ -19,17 +19,17 @@ function play(input: CombatState, defId: string, uid = defId) {
 function next(input: CombatState) { return startPlayerTurn(endPlayerTurn(input).state).state; }
 
 describe('常规与角色专属遗物的强度边界和差异', () => {
-  it('保留牌不能让封存秘典被动每回合加能量；实际打出能力后才蓄力', () => {
+  it('保留牌不能让封存秘典被动每回合加余烬；实际打出能力后才蓄力', () => {
     let cs = battle(['sealed_codex'], 'scholar');
     cs.player.hand = [card('rune_shield', 'held')];
     cs = next(cs);
-    expect(cs.player.energy).toBe(3);
+    expect(cs.player.ember).toBe(6); // 两回合各添火 3 点，秘典不额外给
     const before = cs.player.hand.find(c => c.uid === 'held')!.bonus ?? 0;
     cs = play(cs, 'resonance');
     expect(cs.player.hand.find(c => c.uid === 'held')!.bonus).toBe(before + 1);
     expect(cs.player.block).toBe(3);
     const after = cs.player.hand.find(c => c.uid === 'held')!.bonus;
-    cs.player.energy = 3;
+    cs.player.ember = 3;
     cs = play(cs, 'resonance', 'second');
     expect(cs.player.hand.find(c => c.uid === 'held')!.bonus).toBe(after);
   });
@@ -45,13 +45,13 @@ describe('常规与角色专属遗物的强度边界和差异', () => {
     expect(cs.player.hand.find(c => c.uid === 'held')!.bonus).toBe(before);
     cs = play(cs, 'quick_stab', 'second');
     expect(cs.player.hand.find(c => c.uid === 'held')!.bonus).toBe(before + 1);
-    expect(cs.player.ember).toBe(5); // 无尽笔2余烬，加首张疾刺的回响、第二张疾刺及其回响各1余烬。
+    expect(cs.player.ember).toBe(7); // 两回合添火 6 点，疾刺 0 费，第二次回响时无尽笔 +1。
     cs = play(cs, 'strike', 'third');
     expect(cs.player.hand.find(c => c.uid === 'held')!.bonus).toBe(before + 1);
-    expect(cs.player.ember).toBe(5); // 无尽笔2余烬，加首张疾刺的回响、第二张疾刺及其回响各1余烬。
+    expect(cs.player.ember).toBe(6); // 打击付 1 点，第三次回响不再触发无尽笔。
   });
 
-  it('守锋令不会在防守和连击条件下每回合同时叠力量与额外能量', () => {
+  it('守锋令不会在防守和连击条件下每回合同时叠力量与额外余烬', () => {
     let cs = battle(['vanguard_token']);
     cs.player.block = 10;
     cs = play(cs, 'quick_stab', 'first'); cs = play(cs, 'quick_stab', 'second');
@@ -59,7 +59,7 @@ describe('常规与角色专属遗物的强度边界和差异', () => {
     expect(cs.player.statuses.strength ?? 0).toBe(0);
     expect(cs.player.statuses.energyNext).toBe(1);
     cs = startPlayerTurn(cs).state;
-    expect(cs.player.energy).toBe(4);
+    expect(cs.player.ember).toBe(7); // 3 + 添火 3 + 守锋令 1
     expect(cs.player.statuses.energyNext ?? 0).toBe(0);
   });
 
@@ -102,7 +102,8 @@ describe('常规与角色专属遗物的强度边界和差异', () => {
     cs = play(cs, 'pick_up', 'second');
     expect(cs.player.draw.length).toBe(afterFirst - 2); // 只来自拾取本身的 2 张
     expect(cs.player.statuses.frail).toBe(1);
-    expect(cs.player.ember).toBe(3); // 两张拾取各1，炭筛仅首次1
+    expect(cs.player.ember).toBe(4); // 拾取改为下回合到账，本回合只有炭筛的 1 点
+    expect(cs.player.statuses.energyNext).toBe(2);
     expect(cs.player.block).toBe(0);
     expect(cs.enemies[0].statuses.weak).toBe(1);
   });
@@ -183,19 +184,19 @@ describe('常规与角色专属遗物的强度边界和差异', () => {
     cs = endPlayerTurn(cs).state; expect(cs.player.block).toBe(0);
   });
 
-  it('破晓晶石以首回合剩余能量准备下回合爆发，不能复制开场能量石或重复领取', () => {
+  it('破晓晶石以首回合剩余余烬准备下回合爆发，不能复制开场余烬遗物或重复领取', () => {
     let cs = battle(['dawn_crystal']);
-    expect(cs.player.energy).toBe(3); expect(cs.player.ember).toBe(0);
-    cs.player.energy = 1;
+    expect(cs.player.ember).toBe(3);
+    cs.player.ember = 1;
     cs = endPlayerTurn(cs).state;
     expect(cs.player.statuses.energyNext).toBe(2); expect(cs.player.ember).toBe(2);
     expect(endPlayerTurn(cs).state).toBe(cs);
     cs = startPlayerTurn(cs).state;
-    expect(cs.player.energy).toBe(5); expect(cs.player.statuses.energyNext ?? 0).toBe(0);
+    expect(cs.player.ember).toBe(7); expect(cs.player.statuses.energyNext ?? 0).toBe(0); // 2 + 添火 3 + 2
     cs = endPlayerTurn(cs).state;
-    expect(cs.player.statuses.energyNext ?? 0).toBe(0); expect(cs.player.ember).toBe(2);
-    cs = startPlayerTurn(cs).state; expect(cs.player.energy).toBe(3);
-    let spent = battle(['dawn_crystal']); spent.player.energy = 0;
+    expect(cs.player.statuses.energyNext ?? 0).toBe(0); expect(cs.player.ember).toBe(7);
+    cs = startPlayerTurn(cs).state; expect(cs.player.ember).toBe(10);
+    let spent = battle(['dawn_crystal']); spent.player.ember = 0;
     spent = endPlayerTurn(spent).state;
     expect(spent.player.statuses.energyNext ?? 0).toBe(0); expect(spent.player.ember).toBe(0);
   });
@@ -207,7 +208,7 @@ describe('常规与角色专属遗物的强度边界和差异', () => {
     cs = play(cs, 'war_drum', 'first-power');
     expect(cs.enemies.map(e => e.statuses.weak ?? 0)).toEqual([1, 1]);
     expect(cs.enemies.map(e => e.statuses.vulnerable ?? 0)).toEqual([0, 1]);
-    cs.player.energy = 3; cs = play(cs, 'war_drum', 'second-power');
+    cs.player.ember = 3; cs = play(cs, 'war_drum', 'second-power');
     expect(cs.enemies.map(e => e.statuses.weak ?? 0)).toEqual([1, 1]);
     expect(cs.enemies.map(e => e.statuses.vulnerable ?? 0)).toEqual([0, 1]);
   });

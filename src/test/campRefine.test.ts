@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isExplored } from '../engine/journey';
 import * as R from '../engine/run';
 import { loadRun, saveRun } from '../engine/save';
 import type { RunState } from '../engine/types';
@@ -90,7 +91,7 @@ describe('营火精简的构筑取舍', () => {
     const original = camp();
     const refined = R.restRefine(original, original.deck[0].uid);
     const map = R.restLeave(refined);
-    const nextId = map.map.nodes[map.currentNodeId!].next[0];
+    const nextId = map.map.nodes[map.currentNodeId!].next.find(id => !isExplored(map, id))!;
     map.map.nodes[nextId].type = 'rest';
     const nextCamp = R.travelTo(map, nextId);
     expect(R.restRefine(nextCamp, nextCamp.deck[0].uid)).toBe(nextCamp);

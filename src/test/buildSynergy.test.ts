@@ -16,18 +16,18 @@ describe('流派按动作运转，不依靠无条件数值',()=>{
  it('连击先布战鼓、接三次攻击续费；多段只算一次，回响另算一次',()=>{
   let cs=battle(['war_drum','quick_stab','twin_blades','quick_stab','thousand_cuts']);
   cs=use(cs,'war_drum');cs=use(cs,'quick_stab');cs.player.statuses.echo=1;
-  cs=use(cs,'twin_blades');expect(cs.player.attacksPlayedThisTurn).toBe(3);expect(cs.player.energy).toBe(2);
-  cs=use(cs,'quick_stab');expect(cs.player.energy).toBe(2);
+  cs=use(cs,'twin_blades');expect(cs.player.attacksPlayedThisTurn).toBe(3);expect(cs.player.ember).toBe(2);
+  cs=use(cs,'quick_stab');expect(cs.player.ember).toBe(2);
   // 战鼓不再逐张加伤：千刃 6 点 × 5 段。
-  const hp=cs.enemies[0].hp;cs=use(cs,'thousand_cuts');expect(hp-cs.enemies[0].hp).toBe(30);expect(cs.player.energy).toBe(0);
+  const hp=cs.enemies[0].hp;cs=use(cs,'thousand_cuts');expect(hp-cs.enemies[0].hp).toBe(30);expect(cs.player.ember).toBe(0);
  });
  it('续势不在第六次攻击重复返能，叠加两张只提高第三次返能',()=>{
   let cs=battle(['war_drum','war_drum',...Array(6).fill('quick_stab')]);cs=use(use(cs,'war_drum'),'war_drum');
-  for(let i=0;i<6;i++)cs=use(cs,'quick_stab');expect(cs.player.energy).toBe(3);
+  for(let i=0;i<6;i++)cs=use(cs,'quick_stab');expect(cs.player.ember).toBe(3);
  });
  it('节奏达到条件会续航，但消耗后无法靠两张互抽循环',()=>{
   let cs=battle(['quick_stab','quick_stab','rhythm','rhythm']);cs=use(use(cs,'quick_stab'),'quick_stab');
-  const energy=cs.player.energy;cs=use(use(cs,'rhythm'),'rhythm');expect(cs.player.energy).toBe(energy);
+  const energy=cs.player.ember;cs=use(use(cs,'rhythm'),'rhythm');expect(cs.player.ember).toBe(energy);
   expect(cs.player.exhaust.filter(c=>c.defId==='rhythm')).toHaveLength(2);
  });
  it.each([0,4,20])('架势只能保留已有格挡，余量 %s，不能凭空造盾',remaining=>{
@@ -46,15 +46,15 @@ describe('流派按动作运转，不依靠无条件数值',()=>{
   let cs=battle(['light_up','wildfire','detonate']);cs=use(cs,'light_up');cs=use(cs,'wildfire');
   expect(cs.enemies[0].statuses.burn).toBe(7);
   // 引爆 2 费，每层 2 点。
-  const hp=cs.enemies[0].hp;cs.player.energy=2;cs=use(cs,'detonate');expect(hp-cs.enemies[0].hp).toBe(14);expect(cs.enemies[0].statuses.burn??0).toBe(0);expect(cs.player.energy).toBe(0);
+  const hp=cs.enemies[0].hp;cs.player.ember=2;cs=use(cs,'detonate');expect(hp-cs.enemies[0].hp).toBe(14);expect(cs.enemies[0].statuses.burn??0).toBe(0);expect(cs.player.ember).toBe(0);
  });
  it('灰烬盛宴前两次消耗补牌，第三次只给格挡；下一回合重新可抽',()=>{
-  let cs=use(battle(['ash_feast','bone_ash','bone_ash','bone_ash']),'ash_feast');cs.player.energy=6;
+  let cs=use(battle(['ash_feast','bone_ash','bone_ash','bone_ash']),'ash_feast');cs.player.ember=6;
   for(let i=0;i<3;i++)cs=use(cs,'bone_ash');expect(cs.player.hand).toHaveLength(2);expect(cs.player.block).toBe(15);
   cs=round(cs);cs.player.hand=[card('bone_ash')];cs=use(cs,'bone_ash');expect(cs.player.hand).toHaveLength(1);
  });
  it('两张消耗能力叠加抽牌量，但共享每回合两次窗口',()=>{
-  let cs=use(use(battle(['ash_feast','ash_feast','bone_ash','bone_ash','bone_ash']),'ash_feast'),'ash_feast');cs.player.energy=6;
+  let cs=use(use(battle(['ash_feast','ash_feast','bone_ash','bone_ash','bone_ash']),'ash_feast'),'ash_feast');cs.player.ember=6;
   for(let i=0;i<3;i++)cs=use(cs,'bone_ash');expect(cs.player.hand).toHaveLength(4);expect(cs.player.block).toBe(30);
  });
  it('血契仅在首次实际卡牌失血补牌，重复失血继续力量收益但不无限抽牌',()=>{
@@ -80,10 +80,10 @@ describe('流派按动作运转，不依靠无条件数值',()=>{
   cs=use(cs,'mirror');expect(cs.player.statuses.echo).toBe(1);const hp=cs.enemies[0].hp;cs=use(cs,'echo_blade');
   expect(hp-cs.enemies[0].hp).toBe(21);expect(cs.player.cardsPlayedThisTurn).toBe(5);expect(cs.player.attacksPlayedThisTurn).toBe(3);
  });
- it('专注立即充能，凝神奖励跨回合保留；释放返能每回合只有一次',()=>{
+ it('专注立即充能，凝神奖励跨回合保留；释放返余烬每回合只有一次',()=>{
   let cs=battle(['ward_rune','focus','charged_blade','charged_blade']);cs=use(use(cs,'ward_rune'),'focus');
-  cs=round(cs);const blades=cs.player.hand.filter(c=>c.defId==='charged_blade');expect(blades.map(c=>c.bonus)).toEqual([3,3]);expect(cs.player.energy).toBe(5);
-  cs=use(cs,'charged_blade');expect(cs.player.energy).toBe(5);cs=use(cs,'charged_blade');expect(cs.player.energy).toBe(4);
+  cs=round(cs);const blades=cs.player.hand.filter(c=>c.defId==='charged_blade');expect(blades.map(c=>c.bonus)).toEqual([3,3]);expect(cs.player.ember).toBe(6); // 上回合剩 1 + 添火 3 + 专注 2
+  cs=use(cs,'charged_blade');expect(cs.player.ember).toBe(6);cs=use(cs,'charged_blade');expect(cs.player.ember).toBe(5);
  });
  it.each([0,1,2,4])('迟发刺的控制需要自己的蓄力 %s，回响不能代替蓄力',bonus=>{
   let cs=battle(['delayed_thrust']);cs.player.hand[0].bonus=bonus;cs.player.statuses.echo=1;
@@ -92,7 +92,7 @@ describe('流派按动作运转，不依靠无条件数值',()=>{
  });
  it('新增能力状态与当回合触发进度在序列化后保持，不能靠刷新重复返能',()=>{
   let cs=use(battle(['ward_rune','charged_blade','charged_blade']),'ward_rune');cs.player.hand.forEach(c=>c.bonus=2);
-  cs=use(cs,'charged_blade');cs=JSON.parse(JSON.stringify(cs));const before=cs.player.energy;
-  cs=use(cs,'charged_blade');expect(cs.player.energy).toBe(before-1);expect(cs.player.statuses.chargeMaster).toBe(1);
+  cs=use(cs,'charged_blade');cs=JSON.parse(JSON.stringify(cs));const before=cs.player.ember;
+  cs=use(cs,'charged_blade');expect(cs.player.ember).toBe(before-1);expect(cs.player.statuses.chargeMaster).toBe(1);
  });
 });

@@ -22,7 +22,7 @@ afterAll(() => { delete CARDS[SOURCE]; });
 function battle(upgraded = false): CombatState {
   const cs = createCombat('charge-test', ['tomb_puppet'], 'normal', [], 50, 52, [], makeRng('CHARGE-HAND', 'c'), 100, 'scholar').state;
   cs.enemies[0].hp = cs.enemies[0].maxHp = 1000;
-  cs.player.energy = 10;
+  cs.player.ember = 10;
   cs.player.hand = [card(SOURCE, SOURCE, upgraded, 5)];
   return cs;
 }

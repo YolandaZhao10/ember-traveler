@@ -29,7 +29,9 @@ describe.each([false, true])('循环卡基础/升级=%s', up => {
     const expected = uids(cs), choice = cardTransferChoices(cs, source)[0];
     const after = use(cs, source.uid, choice?.uid);
     expect(after).not.toBe(cs); expect(uids(after)).toEqual(expected);
-    expect(after.player.energy).toBe(3 - viewCard(source).cost);
+    // 回响让卡面获得的余烬结算两次（例如升级后的灰中分拣）。
+    const gained = viewCard(source).effects.reduce((n, e) => n + (e.kind === 'gainEmber' && e.amount > 0 ? e.amount : 0), 0) * 2;
+    expect(after.player.ember).toBe(3 - viewCard(source).cost + gained);
     expect(after.player.cardsPlayedThisTurn).toBe(2);
     if (choice) expect(piles(after).filter(c => c.uid === choice.uid)).toHaveLength(1);
     expect(cs.player.hand[0]).toEqual(JSON.parse(saved).player.hand[0]);
@@ -49,7 +51,7 @@ describe.each([false, true])('循环卡基础/升级=%s', up => {
   it('余烬拾遗费用1→0，自身消耗，可选择一张已经消耗的回血牌但不免费打出', () => {
     const cs = fixture('ember_retrieval', up), hp = cs.player.hp;
     const after = use(cs, 'ember_retrieval', 'vein_cutter');
-    expect(after.player.energy).toBe(up ? 3 : 2);
+    expect(after.player.ember).toBe(up ? 3 : 2);
     expect(after.player.hp).toBe(hp); expect(after.player.hand[0].uid).toBe('vein_cutter');
     expect(after.player.exhaust.map(c => c.uid)).toEqual(['ember_retrieval']);
   });
@@ -142,10 +144,10 @@ describe('四角色资源牌实际联动', () => {
     let cs = fixture('blade_recall'); cs.player.hand.push(card('trail_supply'));
     cs.player.statuses.comboFlow = 1; cs.player.attacksPlayedThisTurn = 2;
     cs = use(cs, 'blade_recall', 'strike'); cs = use(cs, 'strike');
-    expect(cs.player.energy).toBe(2); expect(cs.player.attacksPlayedThisTurn).toBe(3);
+    expect(cs.player.ember).toBe(2); expect(cs.player.attacksPlayedThisTurn).toBe(3);
     cs = use(cs, 'trail_supply');
     // 战途补给 1 费、没有上限：本回合 3 张攻击牌各抽 1 张。
-    expect([cs.player.hand.length, cs.player.energy]).toEqual([3, 1]); expect(cs.player.exhaust.some(c => c.uid === 'trail_supply')).toBe(true);
+    expect([cs.player.hand.length, cs.player.ember]).toEqual([3, 1]); expect(cs.player.exhaust.some(c => c.uid === 'trail_supply')).toBe(true);
   });
   it('拾灰者把消耗掉的借火鼓风放回弃牌堆，补燃烧后真实消耗燃烧换费', () => {
     let cs = fixture('cinder_salvage', true);
@@ -156,7 +158,7 @@ describe('四角色资源牌实际联动', () => {
     // 之后抽到它：这里直接放回手牌。
     cs.player.hand.push(...cs.player.discard.splice(cs.player.discard.findIndex(c => c.uid === 'borrow_flame'), 1));
     cs = use(cs, 'borrow_flame');
-    expect(cs.player.energy).toBe(3); expect(cs.enemies[0].statuses.burn ?? 0).toBe(0);
+    expect(cs.player.ember).toBe(3); expect(cs.enemies[0].statuses.burn ?? 0).toBe(0);
     expect(cs.player.exhaust.some(c => c.uid === 'borrow_flame')).toBe(true);
     // 用掉的借火鼓风又进了消耗区，可以再被拾薪归炉放回弃牌堆。
     expect(cardTransferChoices(cs, card('cinder_salvage')).map(c => c.uid)).toEqual(['borrow_flame']);
@@ -167,7 +169,7 @@ describe('四角色资源牌实际联动', () => {
     cs.player.statuses = { bloodDraw: 1, bloodArmor: 3, bloodOath: 2 };
     cs.player.turnFlags.bloodOathLoss = 1;
     cs = use(cs, 'blood_tether', 'vein_cutter');
-    expect(cs.player.energy).toBe(4); expect(cs.player.block).toBe(3);
+    expect(cs.player.ember).toBe(4); expect(cs.player.block).toBe(3);
     expect(cs.player.hp).toBe(49);
     cs = use(cs, 'vein_cutter'); cs = use(cs, 'pulse_memory');
     expect(cs.player.hand.length).toBeGreaterThan(1);
@@ -182,19 +184,19 @@ describe('四角色资源牌实际联动', () => {
     expect(cs.player.hand.find(c => c.uid === 'charged_blade')?.bonus).toBe(3);
     cs = use(cs, 'patient_study'); expect(cs.player.hand.some(c => c.uid === 'release_charge')).toBe(true);
     cs = use(cs, 'release_charge');
-    expect(cs.player.energy).toBe(2); expect(cs.player.hand.find(c => c.uid === 'charged_blade')?.bonus).toBe(0);
+    expect(cs.player.ember).toBe(2); expect(cs.player.hand.find(c => c.uid === 'charged_blade')?.bonus).toBe(0);
     expect(cs.player.exhaust.some(c => c.uid === 'release_charge')).toBe(true);
   });
   it('回收与抽牌攻击可以形成小循环，但每次消耗能量，零能量会停止', () => {
     let cs = fixture('blood_tether');
     cs.player.hand = [card('blade_recall', false, 'recall-a')];
     cs.player.discard = [card('echo_blade')]; cs.player.draw = [];
-    cs.player.energy = 3;
+    cs.player.ember = 3;
     cs = use(cs, 'recall-a', 'echo_blade'); cs = use(cs, 'echo_blade');
     // 回声刃抽回刚弃置的整备，实体守恒；第二轮仍需支付能量。
     expect(cs.player.hand.some(c => c.uid === 'recall-a')).toBe(true);
     cs = use(cs, 'recall-a', 'echo_blade');
-    expect(cs.player.energy).toBe(0); expect(canPlayCard(cs, cs.player.hand[0]).ok).toBe(false);
+    expect(cs.player.ember).toBe(0); expect(canPlayCard(cs, cs.player.hand[0]).ok).toBe(false);
     expect(uids(cs)).toEqual(['echo_blade', 'recall-a', 'vein_cutter'].sort());
   });
 });

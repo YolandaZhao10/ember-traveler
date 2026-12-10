@@ -11,7 +11,7 @@ import { RELIC_TUNING as T } from '../data/relicBalance';
 import { calcBlock, calcDamage, checkCondition, retainsAtTurnEnd, usesHpFallback, viewCard, type CardView } from './cards';
 import { scaleEnemyValue } from './difficulty';
 import { ensurePowerInstances, isIndependentPower } from './powers';
-import { BLOCK_MAX, EMBER_MAX, chargeLimit, clampCharge } from './constants';
+import { BLOCK_MAX, EMBER_MAX, EMBER_PER_TURN, IGNITE_ASH_CARD, IGNITE_COST, chargeLimit, clampCharge } from './constants';
 import { nextInt, pick, shuffle, type RngState } from './rng';
 import type {
   CardInstance,
@@ -51,7 +51,7 @@ export interface StepResult {
 /** 第 group 组选择（0 为本体结算，之后每次重放各一组）：从 hand 里选 count 张。 */
 export interface ExhaustChoiceRequest { group: number; count: number; hand: CardInstance[]; /** 选中的牌是被消耗还是被弃置 */ action: 'exhaust' | 'discard' }
 /** 出牌时附带的选择。只传字符串等同于 replayUid，供弃牌堆选牌与牌堆取牌沿用。exhaust 里按结算顺序放每一组手牌选择，消耗与弃置共用。 */
-export interface PlayChoice { replayUid?: string; exhaust?: string[][] }
+export interface PlayChoice { replayUid?: string; exhaust?: string[][]; /** 点燃：多付余烬，结算两次后化为灰烬。 */ ignite?: boolean }
 class PendingExhaustChoice { constructor(readonly request: ExhaustChoiceRequest) {} }
 class InvalidExhaustChoice {}
 
@@ -178,8 +178,9 @@ function gainEmber(cs: CombatState, amount: number, ev: CombatEvent[], fromCard:
       const earned = Math.floor(power.progress / power.amount);
       if (!earned) continue;
       power.progress -= earned * power.amount;
-      p.energy += earned;
-      log(cs, ev, `薪火不绝：累计获得 ${power.amount} 点余烬，获得 ${earned} 点能量`);
+      // 能量并入余烬后改为抽牌，避免获得余烬又推动自己。
+      drawCards(cs, earned, ev);
+      log(cs, ev, `薪火不绝：累计获得 ${power.amount} 点余烬，抽 ${earned} 张牌`);
     }
     if (p.statuses.emberDraw && !p.turnFlags.emberDraw) {
       p.turnFlags.emberDraw = 1;
@@ -220,9 +221,9 @@ function addSignature(cs: CombatState, ev: CombatEvent[], kind: SignatureKind, l
   p.turnFlags.signature = after;
   if (p.statuses.kindredVow && !p.turnFlags.kindredVow && before < KINDRED_VOW_AT && after >= KINDRED_VOW_AT && p.hp > 0 && cs.outcome === 'ongoing') {
     p.turnFlags.kindredVow = 1;
-    p.energy += p.statuses.kindredVow;
+    gainEmber(cs, p.statuses.kindredVow, ev, false);
     drawCards(cs, p.statuses.kindredVow, ev);
-    log(cs, ev, `旅途誓火：获得 ${p.statuses.kindredVow} 点能量并抽 ${p.statuses.kindredVow} 张牌`);
+    log(cs, ev, `旅途誓火：获得 ${p.statuses.kindredVow} 点余烬并抽 ${p.statuses.kindredVow} 张牌`);
   }
 }
 
@@ -269,8 +270,8 @@ function playerLoseHp(cs: CombatState, amount: number, ev: CombatEvent[], fromCa
       if (p.turnFlags.bloodOathLoss >= 4) {
         p.turnFlags.bloodOathDone = 1;
         healPlayer(cs, Math.min(p.statuses.bloodOath, p.turnFlags.bloodOathLoss), ev);
-        p.energy += 1;
-        log(cs, ev, '血色盟约：失血达到 4，治疗并获得 1 能量');
+        gainEmber(cs, 1, ev, false);
+        log(cs, ev, '血色盟约：失血达到 4，治疗并获得 1 点余烬');
       }
     }
   }
@@ -305,7 +306,7 @@ function relicCondition(cs: CombatState, c: RelicCondition): boolean {
     case 'cardsAtMost': return p.cardsPlayedThisTurn <= c.value;
     case 'exhaustedAtLeast': return (p.turnFlags.exhausted ?? 0) >= c.value;
     case 'handAtLeast': return p.hand.length >= c.value;
-    case 'energyAtLeast': return p.energy >= c.value;
+    case 'energyAtLeast': return p.ember >= c.value;
     case 'hpLostAtLeast': return (p.turnFlags.cardHpLost ?? 0) >= c.value;
   }
 }
@@ -330,7 +331,7 @@ function triggerRelics(cs: CombatState, trigger: RelicCombatTrigger, ev: CombatE
         switch (effect.kind) {
           case 'block': gainBlock(p, effect.amount, ev, cs); break;
           case 'draw': drawCards(cs, effect.amount, ev); break;
-          case 'energy': p.energy += effect.amount; break;
+          case 'energy': gainEmber(cs, effect.amount, ev, false); break;
           case 'ember': gainEmber(cs, effect.amount, ev, false); break;
           case 'heal': healPlayer(cs, effect.amount, ev); break;
           case 'status':
@@ -536,8 +537,6 @@ export function createCombat(
       block: 0,
       statuses: {},
       powerInstances: [],
-      energy: 0,
-      maxEnergy: 3,
       ember: 0,
       draw: [],
       hand: [],
@@ -596,9 +595,9 @@ export function createCombat(
   // 遗物开场
   if (cs.relics.includes('whetstone')) { gainStrength(cs, 1, ev); relicProc(cs, 'whetstone', ev); }
   if (cs.relics.includes('ember_lantern')) {
-    gainEmber(cs, 2, ev, false);
+    gainEmber(cs, 1, ev, false);
     ev.push({ type: 'relic', relicId: 'ember_lantern' });
-    log(cs, ev, '余烬灯：获得 2 点余烬');
+    log(cs, ev, '余烬灯：获得 1 点余烬');
   }
   if (cs.relics.includes('ember_censer') && cs.player.ember === 0) {
     gainEmber(cs, T.censerOpeningEmber, ev, false);
@@ -685,21 +684,27 @@ function startPlayerTurnInPlace(cs: CombatState, ev: CombatEvent[]) {
       if (cs.outcome === 'won') return;
     }
   }
-  p.energy = p.maxEnergy;
-  if (cs.turn % 3 === 0 && cs.relics.includes('clockwork_sun')) { p.energy += 1; relicProc(cs, 'clockwork_sun', ev); }
+  // 添火：取代原来每回合恢复的能量；没用完的余烬照常保留。不算「获得余烬」的联动。
+  const refill = Math.min(EMBER_PER_TURN, EMBER_MAX - p.ember);
+  if (refill > 0) {
+    p.ember += refill;
+    ev.push({ type: 'ember', amount: refill, total: p.ember });
+  }
+  if (cs.turn % 3 === 0 && cs.relics.includes('clockwork_sun')) { gainEmber(cs, 1, ev, false); relicProc(cs, 'clockwork_sun', ev); }
   if (cs.turn === 1 && cs.relics.includes('rune_stone')) {
-    p.energy += 1;
+    gainEmber(cs, 1, ev, false);
     ev.push({ type: 'relic', relicId: 'rune_stone' });
   }
   if (p.statuses.energyNext) {
-    p.energy += p.statuses.energyNext;
-    log(cs, ev, `蓄能：获得 ${p.statuses.energyNext} 点能量`);
+    const stored = p.statuses.energyNext;
     delete p.statuses.energyNext;
+    gainEmber(cs, stored, ev, false);
+    log(cs, ev, `蓄能：获得 ${stored} 点余烬`);
   }
   if (cs.turn % T.lensInterval === 0 && cs.relics.includes('lens') && p.hand.some(card => retainsAtTurnEnd(viewCard(card), p.ember))) {
-    p.energy += 1;
+    gainEmber(cs, 1, ev, false);
     ev.push({ type: 'relic', relicId: 'lens' });
-    log(cs, ev, '透镜：获得 1 点能量');
+    log(cs, ev, '透镜：获得 1 点余烬');
   }
   if (p.statuses.demonHeart) {
     gainStrength(cs, p.statuses.demonHeart, ev);
@@ -736,23 +741,42 @@ export function needsDiscardReplay(card: CardInstance): boolean {
   return containsReplay(viewCard(card).effects);
 }
 
-/** 选择只读取公开弃牌堆；费用豁免仅限能量，禁止重放选择器互相递归。 */
-export function discardReplayChoices(cs: CombatState): CardInstance[] {
+/** 选择只读取公开弃牌堆；费用豁免仅限卡牌费用，禁止重放选择器互相递归。 */
+/** reserve：发起重放的牌自己要付的余烬；重放的牌只看付完之后剩下的余烬。 */
+export function discardReplayChoices(cs: CombatState, reserve = 0): CardInstance[] {
   return cs.player.discard.filter(card => {
     const v = viewCard(card);
     return (v.type === 'attack' || v.type === 'skill') && !needsDiscardReplay(card) && !cardTransferEffect(card)
-      && (v.requireEmber <= cs.player.ember || v.hpFallback > 0) && (v.target !== 'enemy' || aliveEnemies(cs).length > 0);
+      && (v.requireEmber <= cs.player.ember - reserve || v.hpFallback > 0) && (v.target !== 'enemy' || aliveEnemies(cs).length > 0);
   });
 }
 
-export function canPlayCard(cs: CombatState, card: CardInstance): { ok: boolean; reason?: string } {
+/** 能力、诅咒和状态牌不能点燃。 */
+export function canIgniteCard(card: CardInstance): boolean {
+  const v = viewCard(card);
+  return v.cost >= 0 && (v.type === 'attack' || v.type === 'skill');
+}
+
+/** 点燃的额外费用；「鼓风」生效的回合免除。 */
+export function igniteSurcharge(p: Pick<PlayerCombat, 'statuses'>): number {
+  return p.statuses.freeIgnite ? 0 : IGNITE_COST;
+}
+
+/** 打出这张牌需要的余烬：费用，加上点燃的额外费用。 */
+export function playCost(card: CardInstance, ignite = false, p?: Pick<PlayerCombat, 'statuses'>): number {
+  return Math.max(0, viewCard(card).cost) + (ignite ? (p ? igniteSurcharge(p) : IGNITE_COST) : 0);
+}
+
+export function canPlayCard(cs: CombatState, card: CardInstance, ignite = false): { ok: boolean; reason?: string } {
   const v = viewCard(card);
   if (cs.phase !== 'player' || cs.outcome !== 'ongoing') return { ok: false, reason: '现在不能出牌' };
   if (v.cost < 0) return { ok: false, reason: v.type === 'status' ? '状态牌无法打出' : '诅咒牌无法打出' };
-  if (v.cost > cs.player.energy) return { ok: false, reason: '能量不足' };
-  if (v.requireEmber > cs.player.ember && !v.hpFallback) return { ok: false, reason: `需要 ${v.requireEmber} 点余烬` };
+  if (ignite && !canIgniteCard(card)) return { ok: false, reason: '能力牌不能点燃' };
+  const cost = playCost(card, ignite, cs.player);
+  if (cost > cs.player.ember) return { ok: false, reason: ignite ? `点燃需要 ${cost} 点余烬` : '余烬不足' };
+  if (cost + v.requireEmber > cs.player.ember && !v.hpFallback) return { ok: false, reason: `需要 ${cost + v.requireEmber} 点余烬` };
   if (v.target === 'enemy' && aliveEnemies(cs).length === 0) return { ok: false, reason: '没有目标' };
-  if (needsDiscardReplay(card) && !discardReplayChoices(cs).length) return { ok: false, reason: '弃牌堆没有可重放的攻击或技能' };
+  if (needsDiscardReplay(card) && !discardReplayChoices(cs, cost).length) return { ok: false, reason: '弃牌堆没有可重放的攻击或技能' };
   if (cardTransferEffect(card) && !cardTransferEffect(card)!.optional && !cardTransferChoices(cs, card).length) return { ok: false, reason: '牌堆中没有符合条件的牌' };
   return { ok: true };
 }
@@ -768,7 +792,7 @@ export function needsTarget(card: CardInstance): boolean {
 export function playCard(input: CombatState, uid: string, targetId: string | null, choice?: string | PlayChoice): StepResult {
   const picked = typeof choice === 'string' ? { replayUid: choice } : choice ?? {};
   try {
-    return playCardWith(input, uid, targetId, picked.replayUid, picked.exhaust ?? []);
+    return playCardWith(input, uid, targetId, picked.replayUid, picked.exhaust ?? [], !!picked.ignite);
   } catch (error) {
     if (error instanceof PendingExhaustChoice) return { state: input, events: [], pending: error.request };
     if (error instanceof InvalidExhaustChoice) return { state: input, events: [] };
@@ -776,7 +800,7 @@ export function playCard(input: CombatState, uid: string, targetId: string | nul
   }
 }
 
-function playCardWith(input: CombatState, uid: string, targetId: string | null, replayUid: string | undefined, exhaustChoices: string[][]): StepResult {
+function playCardWith(input: CombatState, uid: string, targetId: string | null, replayUid: string | undefined, exhaustChoices: string[][], ignite: boolean): StepResult {
   const cs = clone(input);
   const ev: CombatEvent[] = [];
   const p = cs.player;
@@ -784,9 +808,9 @@ function playCardWith(input: CombatState, uid: string, targetId: string | null, 
   if (idx < 0) return { state: input, events: [] };
   const card = p.hand[idx];
   const v = viewCard(card);
-  const check = canPlayCard(cs, card);
+  const check = canPlayCard(cs, card, ignite);
   if (!check.ok) return { state: input, events: [] };
-  const replayChoice = needsDiscardReplay(card) ? discardReplayChoices(cs).find(c => c.uid === replayUid) : undefined;
+  const replayChoice = needsDiscardReplay(card) ? discardReplayChoices(cs, playCost(card, ignite, p)).find(c => c.uid === replayUid) : undefined;
   if (needsDiscardReplay(card) && !replayChoice) return { state: input, events: [] };
   // 固定确认时的卡牌版本；本次重放的抽牌、洗牌不会复制实体或改变选择。
   const replay = replayChoice ? { ...replayChoice } : undefined;
@@ -803,7 +827,12 @@ function playCardWith(input: CombatState, uid: string, targetId: string | null, 
     target = cs.enemies.find((e) => e.id === targetId && alive(e)) ?? null;
     if (!target) return { state: input, events: [] };
   }
-  p.energy -= v.cost;
+  // 支付费用不算「消耗余烬」，不触发炉膛导流、长明等联动。
+  const paid = playCost(card, ignite, p);
+  if (paid > 0) {
+    p.ember -= paid;
+    ev.push({ type: 'ember', amount: -paid, total: p.ember });
+  }
   p.hand.splice(idx, 1);
   // 选择的实体暂时离开来源牌堆，失血触发的抽牌/洗牌不能把它提前移动或复制。
   if (transfer) p[transfer.effect.from].splice(transfer.index, 1);
@@ -818,7 +847,7 @@ function playCardWith(input: CombatState, uid: string, targetId: string | null, 
   const hadEcho = (p.statuses.echo ?? 0) > 0;
   const releaseCharge = !!p.statuses.chargeMaster && !!v.charge && v.bonus >= 2 && !p.turnFlags.chargeMaster;
   ev.push({ type: 'cardPlayed', uid, name: v.name });
-  log(cs, ev, `打出「${v.name}」${target ? ` → ${target.name}` : ''}`);
+  log(cs, ev, `${ignite ? '点燃' : '打出'}「${v.name}」${target ? ` → ${target.name}` : ''}`);
 
   // 每次实际重放都独立结算一次出牌计数与触发；费用和实体卡去向仍只处理一次。
   const finishPlay = (v: CardView, releaseCharge: boolean, guarded: boolean) => {
@@ -828,14 +857,14 @@ function playCardWith(input: CombatState, uid: string, targetId: string | null, 
     if (v.type === 'attack' && guarded) addSignature(cs, ev, 'guardedAttack');
     if (cs.outcome === 'ongoing' && p.hp > 0) {
       if (v.type === 'attack' && p.attacksPlayedThisTurn === 3 && p.statuses.comboFlow) {
-        p.energy += p.statuses.comboFlow;
+        gainEmber(cs, p.statuses.comboFlow, ev, false);
         gainBlock(p, p.statuses.comboBlock ?? 0, ev, cs);
-        log(cs, ev, `续势：获得 ${p.statuses.comboFlow} 点能量和 ${p.statuses.comboBlock ?? 0} 点格挡`);
+        log(cs, ev, `续势：获得 ${p.statuses.comboFlow} 点余烬和 ${p.statuses.comboBlock ?? 0} 点格挡`);
       }
       if (releaseCharge && !p.turnFlags.chargeMaster) {
         p.turnFlags.chargeMaster = 1;
-        p.energy += 1;
-        log(cs, ev, '凝神：返还 1 点能量');
+        gainEmber(cs, 1, ev, false);
+        log(cs, ev, '凝神：返还 1 点余烬');
       }
       if (v.type === 'attack' && p.statuses.temperedMight) {
         p.turnFlags.temperedMight = (p.turnFlags.temperedMight ?? 0) + 1;
@@ -881,7 +910,7 @@ function playCardWith(input: CombatState, uid: string, targetId: string | null, 
 
     // 节奏类触发
     if (p.cardsPlayedThisTurn === 3) {
-      if (cs.relics.includes('duelist_clasp')) { gainEmber(cs, 2, ev, false); relicProc(cs, 'duelist_clasp', ev); }
+      if (cs.relics.includes('duelist_clasp')) { gainEmber(cs, 1, ev, false); relicProc(cs, 'duelist_clasp', ev); }
       if (cs.relics.includes('metronome')) {
         drawCards(cs, 1, ev);
         ev.push({ type: 'relic', relicId: 'metronome' });
@@ -897,9 +926,9 @@ function playCardWith(input: CombatState, uid: string, targetId: string | null, 
       }
     }
     if (v.type === 'attack' && p.attacksPlayedThisTurn === 3 && cs.relics.includes('drummer_heart')) {
-      p.energy += 1;
+      gainEmber(cs, 1, ev, false);
       ev.push({ type: 'relic', relicId: 'drummer_heart' });
-      log(cs, ev, '鼓手之心：获得 1 点能量');
+      log(cs, ev, '鼓手之心：获得 1 点余烬');
     }
   };
   const resolvePlay = (v: CardView, target: EnemyState | null, releaseCharge: boolean) => {
@@ -946,6 +975,16 @@ function playCardWith(input: CombatState, uid: string, targetId: string | null, 
   // 学者：手动打出蓄力不少于 2 层的牌计一次；之后每次完成的回响或镜像重放另计。
   if (v.charge && v.bonus >= 2) addSignature(cs, ev, 'replayOrCharged');
 
+  // 点燃：本体再结算一次，计入出牌次数与联动；余烬类代价照常再付。之后才轮到回响和镜像。
+  if (ignite && cs.outcome === 'ongoing' && p.hp > 0) {
+    if (v.requireEmber > p.ember && !v.hpFallback) log(cs, ev, `点燃停止：再次结算「${v.name}」需要 ${v.requireEmber} 点余烬`);
+    else {
+      ev.push({ type: 'cardPlayed', uid, name: v.name });
+      log(cs, ev, `点燃：再次结算「${v.name}」`);
+      resolveSource();
+    }
+  }
+
   // 只读取本次手动出牌之前的回响。重放获得的新回响留给下一张牌，不能递归复制。
   if (v.type !== 'power' && cs.outcome === 'ongoing') {
     const repeats: string[] = [];
@@ -978,7 +1017,7 @@ function playCardWith(input: CombatState, uid: string, targetId: string | null, 
       addSignature(cs, ev, 'replayOrCharged');
       if (p.hp > 0 && cs.outcome === 'ongoing' && p.statuses.repriseStudy) {
         p.turnFlags.repriseStudy = (p.turnFlags.repriseStudy ?? 0) + 1;
-        if (p.turnFlags.repriseStudy === 2) { drawCards(cs, p.statuses.repriseStudy, ev); p.energy += 1; }
+        if (p.turnFlags.repriseStudy === 2) { drawCards(cs, p.statuses.repriseStudy, ev); gainEmber(cs, 1, ev, false); }
       }
     }
   }
@@ -993,6 +1032,11 @@ function playCardWith(input: CombatState, uid: string, targetId: string | null, 
   // 卡牌去向
   if (v.type === 'power') {
     // 能力牌打出后移除
+  } else if (ignite) {
+    // 点燃后本体烧掉（算作消耗），一张灰烬进入弃牌堆，只存在于本场战斗。
+    exhaustCard(cs, card, ev);
+    p.discard.push({ uid: newUid(cs), defId: IGNITE_ASH_CARD, upgraded: false });
+    log(cs, ev, `「${v.name}」烧成了灰烬`);
   } else if (v.exhaust) {
     exhaustCard(cs, card, ev);
   } else {
@@ -1109,9 +1153,12 @@ function resolveEffects(cs: CombatState, effects: Effect[], target: EnemyState |
         }
         log(cs, ev, `获得 ${e.amount} 点临时力量`);
         break;
-      case 'doubleEmber':
-        gainEmber(cs, p.ember, ev, false);
-        log(cs, ev, `余烬翻倍为 ${p.ember}`);
+      case 'doubleEmber': {
+        const before = p.ember;
+        gainEmber(cs, Math.min(p.ember, e.max ?? Infinity), ev, false);
+        log(cs, ev, `余烬由 ${before} 增至 ${p.ember}`);
+        break;
+      }
         break;
       case 'discardRandom': {
         const n = e.count === 'all' ? p.hand.length : Math.min(e.count, p.hand.length);
@@ -1233,10 +1280,10 @@ function resolveEffects(cs: CombatState, effects: Effect[], target: EnemyState |
           onEmberSpent(beforeEmber - p.ember);
         }
         if (e.reward === 'draw') drawCards(cs, earned, ev);
-        else p.energy += earned;
+        else gainEmber(cs, earned, ev, false);
         if (e.resource === 'burn' && target && beforeBurn !== (target.statuses.burn ?? 0)) ev.push({ type: 'status', targetId: target.id, status: 'burn', amount: (target.statuses.burn ?? 0) - beforeBurn });
         if (e.resource === 'tempStrength' && beforeStrength !== (p.statuses.strength ?? 0)) ev.push({ type: 'status', targetId: p.id, status: 'strength', amount: (p.statuses.strength ?? 0) - beforeStrength });
-        log(cs, ev, `${conversionText(e)}；本次${e.reward === 'draw' ? '抽牌' : '获得能量'} ${earned}`);
+        log(cs, ev, `${conversionText(e)}；本次${e.reward === 'draw' ? '抽牌' : '获得余烬'} ${earned}`);
         break;
       }
       case 'draw':
@@ -1270,7 +1317,8 @@ function resolveEffects(cs: CombatState, effects: Effect[], target: EnemyState |
         }
         break;
       case 'energy':
-        p.energy += e.amount;
+        // 能量已并入余烬：原「获得能量」一律获得余烬，不算卡牌产生的余烬（不触发灰烬沙漏）。
+        gainEmber(cs, e.amount, ev, false);
         break;
       case 'gainEmber': {
         // 生命代付时本牌的余烬消耗整项跳过，也不触发消耗余烬的联动。
@@ -1343,7 +1391,7 @@ function resolveEffects(cs: CombatState, effects: Effect[], target: EnemyState |
           exhaustCard(cs, c, ev, e.count !== 'all');
           exhausted++;
         }
-        if (e.energyPerCard && exhausted) p.energy += e.energyPerCard * exhausted;
+        if (e.energyPerCard && exhausted) gainEmber(cs, e.energyPerCard * exhausted, ev, false);
         if (e.damagePerCard) {
           for (let i = 0; i < exhausted; i++) {
             const ts = targets(false);
@@ -1393,7 +1441,7 @@ function resolveEffects(cs: CombatState, effects: Effect[], target: EnemyState |
           gainEmber(cs, Math.min(layers * e.amount, e.max ?? Infinity), ev, true);
           log(cs, ev, `消耗 ${t.name} 的 ${layers} 层燃烧，获得 ${p.ember - before} 点余烬`);
           const energy = e.energyPer ? Math.floor(layers / e.energyPer) : 0;
-          if (energy) { p.energy += energy; log(cs, ev, `获得 ${energy} 点能量`); }
+          if (energy) { gainEmber(cs, energy, ev, false); log(cs, ev, `另获得 ${energy} 点余烬`); }
         }
         break;
       case 'burnTick': {
@@ -1553,6 +1601,7 @@ export function endPlayerTurn(input: CombatState): StepResult {
   const p = cs.player;
   cs.phase = 'enemy';
   log(cs, ev, '回合结束');
+  if (p.statuses.freeIgnite) addStatus(p, 'freeIgnite', -p.statuses.freeIgnite, ev);
   if (p.statuses.metallicize) {
     gainBlock(p, p.statuses.metallicize, ev, cs);
     log(cs, ev, `钢铁意志：获得 ${p.statuses.metallicize} 点格挡`);
@@ -1561,7 +1610,7 @@ export function endPlayerTurn(input: CombatState): StepResult {
     gainEmber(cs, p.statuses.emberHeart, ev, false);
     log(cs, ev, `火种之心：获得 ${p.statuses.emberHeart} 点余烬`);
   }
-  if (cs.relics.includes('charcoal_heart')) {
+  if (cs.relics.includes('charcoal_heart') && cs.turn % 2 === 0) {
     gainEmber(cs, 1, ev, false);
     ev.push({ type: 'relic', relicId: 'charcoal_heart' });
     log(cs, ev, '炭心：获得 1 点余烬');
@@ -1575,9 +1624,9 @@ export function endPlayerTurn(input: CombatState): StepResult {
     log(cs, ev, `火葬：所有敌人获得 ${p.statuses.pyre} 层燃烧`);
   }
   if (cs.relics.includes('cinder_censer') && p.turnFlags.exhausted) {
-    gainEmber(cs, 2, ev, false);
+    gainEmber(cs, 1, ev, false);
     ev.push({ type: 'relic', relicId: 'cinder_censer' });
-    log(cs, ev, '余烬镣铐：获得 2 点余烬');
+    log(cs, ev, '余烬镣铐：获得 1 点余烬');
   }
   if (cs.relics.includes('kiln_spark') && (p.turnFlags.exhausted ?? 0) >= 2) {
     for (const e of aliveEnemies(cs)) addStatus(e, 'burn', 2, ev);
@@ -1586,7 +1635,7 @@ export function endPlayerTurn(input: CombatState): StepResult {
   if (p.statuses.regen) {
     healPlayer(cs, p.statuses.regen, ev);
   }
-  if (p.statuses.patientGuard && p.energy > 0) {
+  if (p.statuses.patientGuard && p.ember >= 2) {
     gainBlock(p, p.statuses.patientGuard, ev, cs); addStatus(p, 'drawNext', 2, ev);
   }
   if (p.statuses.retainedWard) {

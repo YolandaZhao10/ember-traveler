@@ -15,30 +15,36 @@ function play(cs: CombatState, defId: string) { return playCard(cs, cs.player.ha
 const next = (cs: CombatState) => startPlayerTurn(endPlayerTurn(cs).state).state;
 
 describe('新增21个遗物的真实触发', () => {
-  it('磨石和盾铆只在开场触发，破晓晶石需首回合节省能量并在第二回合兑现', () => {
+  it('磨石和盾铆只在开场触发，破晓晶石需首回合留下余烬并在第二回合兑现', () => {
     let cs = battle(['whetstone', 'shield_rivet', 'dawn_crystal']);
     expect(cs.player.statuses.strength).toBe(1); expect(cs.player.block).toBe(8);
-    expect(cs.player.energy).toBe(3); expect(cs.player.ember).toBe(0);
-    cs = next(cs); expect(cs.player.statuses.strength).toBe(1); expect(cs.player.block).toBe(0); expect(cs.player.energy).toBe(5); expect(cs.player.ember).toBe(2);
-    cs = next(cs); expect(cs.player.energy).toBe(3); expect(cs.player.ember).toBe(2);
+    expect(cs.player.ember).toBe(3);
+    // 首回合结束 +1，第二回合开始添火 +3 再兑现 +2。
+    cs = next(cs); expect(cs.player.statuses.strength).toBe(1); expect(cs.player.block).toBe(0); expect(cs.player.ember).toBe(9);
+    cs = next(cs); expect(cs.player.ember).toBe(12);
+    const spent = battle(['dawn_crystal']); spent.player.ember = 0;
+    expect(next(spent).player.ember).toBe(3);
   });
   it('踏灰靴、墨井、决斗扣环按出牌次数触发，回响另计一次但首次和第N次奖励不重复', () => {
     let cs = battle(['trail_boots', 'ink_well', 'duelist_clasp'], ['quick_stab', 'quick_stab', 'defend', 'defend']);
     cs.player.statuses.echo = 1;
     cs = play(cs, 'quick_stab'); expect(cs.player.block).toBe(3);
     cs = play(cs, 'quick_stab'); expect(cs.player.block).toBe(3);
-    cs = play(cs, 'defend'); expect(cs.player.block).toBe(11); expect(cs.player.ember).toBe(4); // 首张疾刺的回响已满足「已打出 1 张攻击牌」
-    cs = play(cs, 'defend'); expect(cs.player.block).toBe(16); expect(cs.player.ember).toBe(4);
+    // 首张疾刺带回响算两张，第二张疾刺即本回合第 3 张牌：决斗扣环 +1；之后每张防御付 1 点。
+    expect(cs.player.ember).toBe(4);
+    cs = play(cs, 'defend'); expect(cs.player.block).toBe(11); expect(cs.player.ember).toBe(3);
+    cs = play(cs, 'defend'); expect(cs.player.block).toBe(16); expect(cs.player.ember).toBe(2);
   });
   it('炭灰袋与灵种每回合仅第一次消耗触发，窑芯需要至少两张', () => {
     let cs = battle(['coal_pouch', 'phoenix_ash', 'kiln_spark'], ['pick_up', 'bone_ash']);
-    cs = play(cs, 'pick_up'); expect(cs.player.hp).toBe(61); expect(cs.player.ember).toBe(2);
+    cs = play(cs, 'pick_up'); expect(cs.player.hp).toBe(61); expect(cs.player.ember).toBe(4);
     expect(endPlayerTurn(cs).state.enemies[0].statuses.burn ?? 0).toBe(0);
     cs = play(cs, 'bone_ash'); expect(cs.player.hp).toBe(61); expect(cs.player.ember).toBe(2);
     cs = endPlayerTurn(cs).state; expect(cs.enemies[0].statuses.burn).toBe(2);
     expect(endPlayerTurn(cs).state).toBe(cs);
     cs = startPlayerTurn(cs).state; cs.player.hand.push({ uid: 'again', defId: 'pick_up', upgraded: false });
-    cs = play(cs, 'pick_up'); expect(cs.player.hp).toBe(62); expect(cs.player.ember).toBe(4); // 两张拾取各 1，其余来自遗物
+    // 2 + 添火 3 + 上回合拾取的 1，再加炭灰袋 1。
+    cs = play(cs, 'pick_up'); expect(cs.player.hp).toBe(62); expect(cs.player.ember).toBe(7);
   });
   it('烟灰面罩需要存活燃烧敌人，格挡在新回合清除之后获得', () => {
     let cs = battle(['soot_mask']); expect(cs.player.block).toBe(0);
@@ -47,10 +53,10 @@ describe('新增21个遗物的真实触发', () => {
   });
   it('血滴坠饰和伤痕腕带只对本回合第一次卡牌失血生效', () => {
     let cs = battle(['blood_pendant', 'scar_band'], ['crimson_step', 'crimson_step']);
-    cs = play(cs, 'crimson_step'); expect(cs.player.draw.length).toBe(29); expect(cs.player.ember).toBe(1);
-    cs = play(cs, 'crimson_step'); expect(cs.player.draw.length).toBe(29); expect(cs.player.ember).toBe(1); expect(cs.player.hp).toBe(56);
+    cs = play(cs, 'crimson_step'); expect(cs.player.draw.length).toBe(29); expect(cs.player.ember).toBe(4);
+    cs = play(cs, 'crimson_step'); expect(cs.player.draw.length).toBe(29); expect(cs.player.ember).toBe(4); expect(cs.player.hp).toBe(56);
     cs = next(cs); cs.player.hand.push({ uid: 'again', defId: 'crimson_step', upgraded: false });
-    const before = cs.player.draw.length; cs = play(cs, 'crimson_step'); expect(cs.player.draw.length).toBe(before - 1); expect(cs.player.ember).toBe(2);
+    const before = cs.player.draw.length; cs = play(cs, 'crimson_step'); expect(cs.player.draw.length).toBe(before - 1); expect(cs.player.ember).toBe(8);
   });
   it.each(['echo', 'mirror'] as const)('水晶风铃在%s重复效果时只触发一次', kind => {
     let cs = battle(['crystal_chime'], ['quick_stab', 'quick_stab']); cs.player.statuses[kind] = 2;
@@ -71,14 +77,14 @@ describe('新增21个遗物的真实触发', () => {
     cs.player.block = 15;
     for (let i = 0; i < 3; i++) cs = play(cs, 'quick_stab');
     cs = endPlayerTurn(cs).state; expect(cs.player.statuses.energyNext).toBe(1); expect(cs.player.statuses.strength).toBe(1);
-    cs = startPlayerTurn(cs).state; expect(cs.player.energy).toBe(4); expect(cs.player.statuses.energyNext).toBeUndefined();
-    cs = next(cs); expect(cs.player.energy).toBe(3); expect(cs.player.statuses.strength).toBe(1);
+    cs = startPlayerTurn(cs).state; expect(cs.player.ember).toBe(7); expect(cs.player.statuses.energyNext).toBeUndefined();
+    cs = next(cs); expect(cs.player.ember).toBe(10); expect(cs.player.statuses.strength).toBe(1);
   });
-  it('发条日轮每三个回合加能量和抽牌', () => {
+  it('发条日轮每三个回合加余烬和抽牌', () => {
     let cs = battle(['clockwork_sun']);
-    cs = next(cs); expect(cs.player.energy).toBe(3); expect(cs.player.hand).toHaveLength(5);
-    cs = next(cs); expect(cs.player.energy).toBe(4); expect(cs.player.hand).toHaveLength(6);
-    cs = next(cs); expect(cs.player.energy).toBe(3); expect(cs.player.hand).toHaveLength(5);
+    cs = next(cs); expect(cs.player.ember).toBe(6); expect(cs.player.hand).toHaveLength(5);
+    cs = next(cs); expect(cs.player.ember).toBe(10); expect(cs.player.hand).toHaveLength(6);
+    cs = next(cs); expect(cs.player.ember).toBe(13); expect(cs.player.hand).toHaveLength(5);
   });
   it('行粮与印章营火收益显示值等于结算值，SL可撤销，不能重复领取', () => {
     let base = R.newRun('CAMP'); base.hp = 20; base.relics.push('ration_pack', 'pilgrim_seal');

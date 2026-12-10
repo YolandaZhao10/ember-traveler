@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toLegacyMap } from './legacyRun';
 import { viewCard } from '../engine/cards';
 import * as R from '../engine/run';
 import { loadRun, saveRun } from '../engine/save';
@@ -6,9 +7,10 @@ import { EVENT_LIST } from '../data/events';
 import type { ChapterId, NodeType, RunState } from '../engine/types';
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
-function enter(type: NodeType, seed = 'QUICK-SL', chapter: ChapterId = 1) {
+function enter(type: NodeType, seed = 'QUICK-SL', chapter: ChapterId = 1, legacy = false) {
   const run = R.newRun(seed);
   run.chapter = chapter;
+  if (legacy) toLegacyMap(run);
   run.hp = 40;
   run.gold = 600;
   run.map.nodes[run.map.startIds[0]].type = type;
@@ -65,7 +67,7 @@ describe('当前节点快速 SL', () => {
 
   it('旧版领奖存档补齐奖励回退点，返还生命遗物收益且不丢当前进度', () => {
     const values = memoryStorage();
-    const battle = enter('elite');
+    const battle = enter('elite', 'QUICK-SL', 1, true);
     const reward = win(battle);
     reward.reward!.relic = 'blood_charm';
     reward.checkpoint = null;
@@ -139,7 +141,7 @@ describe('当前节点快速 SL', () => {
 
   it('v4 存档升级保留原进度，不伪造回退点；新局不会继承旧节点', () => {
     const values = memoryStorage();
-    const original = enter('combat');
+    const original = enter('combat', 'QUICK-SL', 1, true);
     const { checkpoint: _checkpoint, ...old } = copy(original);
     values.set('ember-traveler:save', JSON.stringify({ ...old, version: 4 }));
     const migrated = loadRun()!;

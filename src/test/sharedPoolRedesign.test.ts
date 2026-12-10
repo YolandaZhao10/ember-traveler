@@ -13,7 +13,7 @@ function battle(ids: string[], upgraded = false, enemies = 2, character: Charact
   cs.enemies.forEach(e => { e.hp = e.maxHp = 1000; e.block = 0; e.statuses = {}; });
   cs.player.hand = ids.map((id, i) => card(id, upgraded, `${id}-${i}`));
   cs.player.draw = Array.from({ length: 12 }, (_, i) => card('defend', false, `draw-${i}`));
-  cs.player.energy = 3;
+  cs.player.ember = 3;
   return cs;
 }
 function use(cs: CombatState, uid: string): CombatState {
@@ -33,22 +33,22 @@ const ctxOf = (cs: CombatState) => ({ player: cs.player, target: cs.enemies[0], 
 describe.each([false, true])('阶段一：共享牌不再依赖燃烧，升级=%s', up => {
   it('炭尖按本回合已出牌数给余烬，与目标是否燃烧无关', () => {
     let cs = battle(['coal_tip', 'defend', 'defend', 'coal_tip'], up);
-    cs.player.energy = 4;
+    cs.player.ember = 4;
     cs.enemies[0].statuses.burn = 5;
     cs = use(cs, 'coal_tip-0');
-    expect(cs.player.ember).toBe(0);
+    expect(cs.player.ember).toBe(3);
     expect(1000 - cs.enemies[0].hp).toBe(up ? 10 : 7);
     cs = use(use(cs, 'defend-1'), 'defend-2');
     delete cs.enemies[0].statuses.burn;
     cs = use(cs, 'coal_tip-3');
-    expect(cs.player.ember).toBe(up ? 3 : 2);
-    expect(describeCard(card('coal_tip', up), null)).toBe(`造成 ${up ? 10 : 7} 点伤害，若本回合已打出 2 张以上卡牌：获得 ${up ? 3 : 2} 点余烬。`);
+    expect(cs.player.ember).toBe(1);
+    expect(describeCard(card('coal_tip', up), null)).toBe(`造成 ${up ? 10 : 7} 点伤害，若本回合已打出 2 张以上卡牌：获得 1 点余烬。`);
   });
 
-  it('炽边斗篷在余烬不少于 3 时额外获得格挡，不再施加燃烧', () => {
+  it('炽边斗篷在付完费用后余烬仍不少于 3 时额外获得格挡，不再施加燃烧', () => {
     const low = use(battle(['warm_cloak'], up), 'warm_cloak-0');
     expect(low.player.block).toBe(up ? 9 : 6);
-    const fueled = battle(['warm_cloak'], up); fueled.player.ember = 3;
+    const fueled = battle(['warm_cloak'], up); fueled.player.ember = 4;
     const high = use(fueled, 'warm_cloak-0');
     expect(high.player.block).toBe(up ? 15 : 10);
     expect(high.player.ember).toBe(3);
@@ -59,7 +59,7 @@ describe.each([false, true])('阶段一：共享牌不再依赖燃烧，升级=%
   it('掷出火把造成伤害、给余烬并施加易伤，打出后进入弃牌堆', () => {
     const after = use(battle(['spare_torch'], up), 'spare_torch-0');
     expect(1000 - after.enemies[0].hp).toBe(up ? 12 : 8);
-    expect(after.player.ember).toBe(up ? 3 : 2);
+    expect(after.player.ember).toBe(3);
     expect(after.enemies[0].statuses.vulnerable).toBe(1);
     expect(after.enemies[0].statuses.burn ?? 0).toBe(0);
     expect(after.player.discard.map(c => c.defId)).toEqual(['spare_torch']);
@@ -141,7 +141,7 @@ describe('阶段一：诱火移除与旧存档', () => {
     expect(loadRun()).toEqual(loaded);
     // 替换后的牌在战斗中可以正常打出。
     const hand = loaded.combat!.player.hand.find(c => c.uid === 'hand-old')!;
-    loaded.combat!.player.energy = 3;
+    loaded.combat!.player.ember = 3;
     const played = playCard(loaded.combat!, hand.uid, loaded.combat!.enemies[0].id).state;
     expect(played.enemies[0].statuses.burn).toBeGreaterThanOrEqual(3);
   });
@@ -149,7 +149,7 @@ describe('阶段一：诱火移除与旧存档', () => {
 
 describe('阶段二：余烬不足时用生命代付', () => {
   it('余烬足够时照常消耗余烬，不失去生命也不触发失血联动', () => {
-    const cs = battle(['ember_blade'], false, 1, 'oathbound'); cs.player.ember = 2; cs.player.statuses.bloodRage = 1;
+    const cs = battle(['ember_blade'], false, 1, 'oathbound'); cs.player.ember = 3; cs.player.statuses.bloodRage = 1;
     const after = use(cs, 'ember_blade-0');
     expect(after.player.hp).toBe(80);
     expect(after.player.ember).toBe(0);
@@ -168,10 +168,10 @@ describe('阶段二：余烬不足时用生命代付', () => {
     const after = use(cs, 'ember_blade-0');
     expect(after.player.hp).toBe(76);
     expect([after.player.hpLostThisTurn, after.player.selfHpLost, after.player.turnFlags.cardHpLost]).toEqual([4, 4, 4]);
-    // 血契的力量先于伤害生效；余烬只因烬血誓约增加，本牌的 2 点消耗被跳过，也不算消耗过余烬。
+    // 血契的力量先于伤害生效；1 点费用照付，余烬只因烬血誓约增加，本牌的 2 点消耗被跳过，也不算消耗过余烬。
     expect(after.player.statuses.strength).toBe(1);
     expect(1000 - after.enemies[0].hp).toBe(19);
-    expect(after.player.ember).toBe(3);
+    expect(after.player.ember).toBe(2);
     expect(after.player.turnFlags.sparkCrown).toBeUndefined();
     expect(after.player.block).toBe(2);
     expect(after.player.hand).toHaveLength(1);
@@ -183,19 +183,19 @@ describe('阶段二：余烬不足时用生命代付', () => {
 
   it('牌面常驻写明生命代付，不再写需要余烬', () => {
     expect(describeCard(card('ember_blade'), null)).toBe('消耗 2 点余烬，造成 18 点伤害。余烬不足时改为失去 4 点生命。');
-    expect(describeCard(card('ember_exchange'), null)).toBe('消耗 3 点余烬，获得 2 点能量。余烬不足时改为失去 5 点生命。消耗。');
+    expect(describeCard(card('ember_exchange'), null)).toBe('消耗 3 点余烬，下回合获得 5 点余烬。余烬不足时改为失去 5 点生命。消耗。');
     expect(describeCard(card('molten_blood_strike'), null)).toBe('消耗 3 点余烬，造成 16 点伤害，获得 3 点力量，回合结束时失去。余烬不足时改为失去 5 点生命。');
   });
 
-  it('燃料交换余烬不足时用 5 点生命换能量，并消耗自身', () => {
-    const cs = battle(['ember_exchange'], false, 1, 'oathbound'); cs.player.energy = 0;
+  it('燃料交换余烬不足时用 5 点生命换下回合的余烬，并消耗自身', () => {
+    const cs = battle(['ember_exchange'], false, 1, 'oathbound'); cs.player.ember = 0;
     const after = use(cs, 'ember_exchange-0');
-    expect([after.player.hp, after.player.energy, after.player.ember]).toEqual([75, 2, 0]);
+    expect([after.player.hp, after.player.ember, after.player.statuses.energyNext]).toEqual([75, 0, 5]);
     expect(after.player.exhaust.map(c => c.defId)).toEqual(['ember_exchange']);
   });
 
   it('回响与镜像的每次重放各自判断：余烬用完后改为逐次失去生命', () => {
-    const cs = battle(['ember_blade'], false, 1, 'scholar'); cs.player.ember = 2;
+    const cs = battle(['ember_blade'], false, 1, 'scholar'); cs.player.ember = 3;
     cs.player.statuses = { mirror: 1, echo: 1 };
     const after = use(cs, 'ember_blade-0');
     expect(after.player.attacksPlayedThisTurn).toBe(3);
@@ -207,14 +207,14 @@ describe('阶段二：余烬不足时用生命代付', () => {
   it('血誓重演可以选择余烬不足的代付牌，重放时失去生命', () => {
     const cs = battle(['oath_reenactment'], false, 1, 'oathbound');
     cs.player.discard = [card('ember_blade', false, 'old-blade'), card('firestorm', false, 'old-rain')];
-    expect(discardReplayChoices(cs).map(c => c.uid)).toEqual(['old-blade']);
+    expect(discardReplayChoices(cs, 2).map(c => c.uid)).toEqual(['old-blade']);
     const after = playCard(cs, 'oath_reenactment-0', 'e0', 'old-blade').state;
     expect(after.player.hp).toBe(76);
     expect(1000 - after.enemies[0].hp).toBe(18);
   });
 
   it('生命不够代付时倒下，后续效果不再结算', () => {
-    const cs = battle(['ember_blade'], false, 1, 'oathbound'); cs.player.hp = 4;
+    const cs = battle(['ember_blade'], false, 1, 'oathbound'); cs.player.hp = 4; cs.player.ember = 1;
     const after = use(cs, 'ember_blade-0');
     expect(after.outcome).toBe('lost');
     expect(after.enemies[0].hp).toBe(1000);
@@ -222,22 +222,22 @@ describe('阶段二：余烬不足时用生命代付', () => {
 });
 
 describe('阶段二：蓄力增加余烬与单牌蓄力上限', () => {
-  it.each([false, true])('余烬灯芯升级=%s：1 费，获得 3/4 点余烬，每保留一回合多给 1 点，不再有蓄力上限', up => {
+  it.each([false, true])('余烬灯芯升级=%s：1 费（升级 0 费），获得 2 点余烬，每保留一回合多给 1 点，不再有蓄力上限', up => {
     let cs = battle(['ember_wick'], up, 1); cs.player.hp = cs.player.maxHp = 1000;
-    expect(describeCard(cs.player.hand[0], null)).toBe(`获得 ${up ? 4 : 3} 点余烬。保留。每保留一回合获得的余烬 +1。消耗。`);
+    expect(describeCard(cs.player.hand[0], null)).toBe('获得 2 点余烬。保留。每保留一回合获得的余烬 +1。消耗。');
     const cold = use(cs, 'ember_wick-0');
-    expect([cold.player.ember, cold.player.energy]).toEqual([up ? 4 : 3, 2]);
+    expect(cold.player.ember).toBe(up ? 5 : 4);
     // 超过全局上限 10 层后继续成长。
     for (let turn = 1; turn <= 12; turn++) {
       cs = round(cs);
       expect(cs.player.hand.find(c => c.uid === 'ember_wick-0')!.bonus).toBe(turn);
     }
     const text = describeCard(cs.player.hand.find(c => c.uid === 'ember_wick-0')!, ctxOf(cs));
-    expect(text).toContain(`获得 ${(up ? 4 : 3) + 12} 点余烬`);
+    expect(text).toContain(`获得 ${2 + 12} 点余烬`);
     expect(text).toContain('（已蓄力 12 层）');
     const before = cs.player.ember;
     const after = use(cs, 'ember_wick-0');
-    expect(after.player.ember - before).toBe((up ? 4 : 3) + 12);
+    expect(after.player.ember - before).toBe(2 + 12 - (up ? 0 : 1));
     expect(after.player.exhaust.map(c => c.defId)).toEqual(['ember_wick']);
   });
 
@@ -255,7 +255,8 @@ describe('阶段二：蓄力增加余烬与单牌蓄力上限', () => {
     expect(cs.player.hand.find(c => c.uid === 'ember_wick-2')!.bonus).toBe(9);
     const before = cs.player.ember;
     cs = use(cs, 'ember_wick-2');
-    expect(cs.player.ember - before).toBe(3 + 9 + 1);
+    // 付 1 点费用，获得 2 + 蓄力 9 + 沙漏 1，凝神再返还 1。
+    expect(cs.player.ember - before).toBe(2 + 9 + 1 - 1 + 1);
   });
 
   it.each([false, true])('灼热打击升级=%s：只有余烬 ≥ 5 时才保留，每保留一回合伤害 +3，不设上限；不再有余烬加伤', up => {
@@ -297,9 +298,9 @@ describe('阶段二：血誓者与学者的余烬接口牌', () => {
   it.each([false, true])('血燃升级=%s：本回合失去过生命才给余烬', up => {
     const cs = battle(['blood_kindling'], up, 1, 'oathbound');
     const dry = use(cs, 'blood_kindling-0');
-    expect([dry.player.block, dry.player.ember]).toEqual([up ? 10 : 7, 0]);
+    expect([dry.player.block, dry.player.ember]).toEqual([up ? 10 : 7, 2]);
     cs.player.hpLostThisTurn = 2;
-    expect(use(cs, 'blood_kindling-0').player.ember).toBe(up ? 4 : 3);
+    expect(use(cs, 'blood_kindling-0').player.ember).toBe(3);
   });
 
   it.each([false, true])('烬血誓约升级=%s：每回合只在首次因卡牌失去生命时给余烬，下回合重新生效', up => {
@@ -309,21 +310,21 @@ describe('阶段二：血誓者与学者的余烬接口牌', () => {
     cs = use(cs, 'ember_blood_oath-0');
     expect(cs.player.statuses.emberOath).toBe(gain);
     cs = use(cs, 'ember_pulse-1');
-    expect(cs.player.ember).toBe(2 + gain);
+    expect(cs.player.ember).toBe(3 + gain);
     cs = use(cs, 'ember_pulse-2');
     expect(cs.player.ember).toBe(4 + gain);
     cs = round(cs);
     cs.player.hand.push(card('ember_pulse', false, 'next-turn'));
     const before = cs.player.ember;
-    expect(use(cs, 'next-turn').player.ember - before).toBe(2 + gain);
+    expect(use(cs, 'next-turn').player.ember - before).toBe(1 + gain);
   });
 
   it.each([false, true])('熔血重击升级=%s：先造成伤害再获得临时力量；余烬不足时失去 5 点生命且保留余烬', up => {
-    const cs = battle(['molten_blood_strike'], up, 1, 'oathbound'); cs.player.ember = 3;
+    const cs = battle(['molten_blood_strike'], up, 1, 'oathbound'); cs.player.ember = 5;
     const paid = use(cs, 'molten_blood_strike-0');
     expect([paid.player.ember, paid.player.hp, 1000 - paid.enemies[0].hp]).toEqual([0, 80, up ? 21 : 16]);
     expect([paid.player.statuses.strength, paid.player.statuses.strengthDown]).toEqual([up ? 4 : 3, up ? 4 : 3]);
-    cs.player.ember = 2;
+    cs.player.ember = 4;
     const bled = use(cs, 'molten_blood_strike-0');
     expect([bled.player.ember, bled.player.hp, 1000 - bled.enemies[0].hp]).toEqual([2, 75, up ? 21 : 16]);
   });
@@ -333,7 +334,7 @@ describe('阶段二：血誓者与学者的余烬接口牌', () => {
     expect(canPlayCard(cs, cs.player.hand[0]).ok).toBe(false);
     cs.player.hand[0].upgraded = true;
     const after = use(cs, 'ember_annotation-0');
-    expect([after.player.ember, after.player.statuses.echo, after.player.energy]).toEqual([0, 1, 3]);
+    expect([after.player.ember, after.player.statuses.echo]).toEqual([0, 1]);
     expect(after.player.exhaust).toHaveLength(1);
     expect(describeCard(card('ember_annotation'), null)).toBe('消耗 2 点余烬，获得 1 层回响。需要 2 点余烬。消耗。');
     expect(describeCard(card('ember_annotation', true), null)).toBe('消耗 1 点余烬，获得 1 层回响。需要 1 点余烬。消耗。');
@@ -341,7 +342,7 @@ describe('阶段二：血誓者与学者的余烬接口牌', () => {
 
   it.each([false, true])('余烬刻度升级=%s：消耗 3 余烬获得格挡，手中蓄力牌各蓄力 1 回合且不超过各自上限', up => {
     const cs = battle(['ember_gradation', 'quiet_burning_page', 'charged_blade', 'defend'], false, 1, 'scholar');
-    cs.player.hand[0].upgraded = up; cs.player.hand[1].bonus = 6; cs.player.ember = 3;
+    cs.player.hand[0].upgraded = up; cs.player.hand[1].bonus = 6; cs.player.ember = 4;
     const after = use(cs, 'ember_gradation-0');
     expect([after.player.ember, after.player.block]).toEqual([0, up ? 12 : 8]);
     expect(after.player.hand.map(c => c.bonus ?? 0)).toEqual([6, 1, 0]);
@@ -351,7 +352,7 @@ describe('阶段二：血誓者与学者的余烬接口牌', () => {
 
   it.each([false, true])('燃页终稿升级=%s：消耗全部余烬，基础、每点余烬与蓄力合并为一次命中，牌面数字与结算一致', up => {
     const cs = battle(['burning_final_draft'], up, 1, 'scholar');
-    cs.player.ember = 5; cs.player.hand[0].bonus = 2; cs.player.statuses.strength = 1;
+    cs.player.ember = 7; cs.player.hand[0].bonus = 2; cs.player.statuses.strength = 1;
     expect(describeCard(card('burning_final_draft', up), null)).toBe(`消耗所有余烬：造成 ${up ? 14 : 10} 点伤害，每点余烬 +${up ? 4 : 3}。保留。每保留一回合伤害 +3，最多蓄力 10 层。`);
     const text = describeCard(cs.player.hand[0], ctxOf(cs));
     const { state: after, events } = playCard(cs, 'burning_final_draft-0', 'e0');

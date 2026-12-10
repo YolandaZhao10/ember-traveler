@@ -8,6 +8,7 @@ import { STATUSES } from '../../data/statuses';
 import { enemyDamageGuard, enemyIntent, enemyMoveActions, enemyMoveName, previewEnemyAttack } from '../../engine/combat';
 import { calcBlock, describeCard, statusDescription } from '../../engine/cards';
 import { scaleEnemyValue } from '../../engine/difficulty';
+import { EMBER_PER_TURN, IGNITE_COST } from '../../engine/constants';
 import { canUpgrade, sortedDeck } from '../../engine/run';
 import type { CardInstance, CombatState, EnemyState, EnemyAction } from '../../engine/types';
 import { closeOverlay, openOverlay, useGame, type Overlay } from '../store';
@@ -92,7 +93,8 @@ function OverlayBody({ overlay }: { overlay: Overlay }) {
     case 'ember':
       return <Modal title="余烬" onClose={closeOverlay}>
         <p>当前余烬：<b>{run.combat?.player.ember ?? 0}</b></p>
-        <p>战斗内跨回合保留，战斗结束清空。通过卡牌、能力和遗物积累，部分卡牌会消耗余烬换取伤害、格挡或其他收益。</p>
+        <p>余烬是打牌的唯一费用：卡牌左上角的数字就是打出它要付的余烬。每回合开始添火 +{EMBER_PER_TURN}，没用完的余烬留到下回合，战斗结束清空。卡牌、能力和遗物也能获得余烬，部分卡牌会额外消耗余烬换取伤害、格挡或其他收益。</p>
+        <p><b>点燃</b>（F 键或余烬旁的按钮）：多付 {IGNITE_COST} 点余烬，下一张攻击或技能结算两次，两次都计入出牌次数；结算后这张牌烧掉（算作消耗），一张「灰烬」放入弃牌堆。灰烬不能打出，只占手牌，战斗结束后消失，被点燃的牌仍留在牌组里。</p>
       </Modal>;
     case 'status': {
       const def = STATUSES[overlay.status];

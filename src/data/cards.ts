@@ -50,12 +50,12 @@ def({
   target: 'enemy',
   effects: [
     { kind: 'damage', amount: 5 },
-    { kind: 'gainEmber', amount: 2 },
+    { kind: 'gainEmber', amount: 1 },
   ],
   upgrade: {
     effects: [
       { kind: 'damage', amount: 7 },
-      { kind: 'gainEmber', amount: 2 },
+      { kind: 'gainEmber', amount: 1 },
     ],
   },
   flavor: '火种在灰烬中苏醒。',
@@ -72,12 +72,12 @@ def({
   exhaust: true,
   effects: [
     { kind: 'draw', amount: 1 },
-    { kind: 'conditional', cond: { kind: 'hasBlock' }, then: [{ kind: 'gainEmber', amount: 2 }] },
+    { kind: 'conditional', cond: { kind: 'hasBlock' }, then: [{ kind: 'gainEmber', amount: 1 }] },
   ],
   upgrade: {
     effects: [
       { kind: 'draw', amount: 2 },
-      { kind: 'conditional', cond: { kind: 'hasBlock' }, then: [{ kind: 'gainEmber', amount: 2 }] },
+      { kind: 'conditional', cond: { kind: 'hasBlock' }, then: [{ kind: 'gainEmber', amount: 1 }] },
     ],
   },
   flavor: '踏过灰烬，不留脚印。',
@@ -93,8 +93,8 @@ def({
   owner: 'traveler',
   cost: 0,
   target: 'enemy',
-  effects: [{ kind: 'damage', amount: 3 }, { kind: 'conditional', cond: { kind: 'attacksThisTurnAtLeast', value: 1 }, then: [{ kind: 'gainEmber', amount: 1 }] }],
-  upgrade: { effects: [{ kind: 'damage', amount: 5 }, { kind: 'conditional', cond: { kind: 'attacksThisTurnAtLeast', value: 1 }, then: [{ kind: 'gainEmber', amount: 1 }] }] },
+  effects: [{ kind: 'damage', amount: 3 }, { kind: 'conditional', cond: { kind: 'attacksThisTurnAtLeast', value: 1 }, then: [{ kind: 'status', status: 'weak', amount: 1, target: 'target' }] }],
+  upgrade: { effects: [{ kind: 'damage', amount: 5 }, { kind: 'conditional', cond: { kind: 'attacksThisTurnAtLeast', value: 1 }, then: [{ kind: 'status', status: 'weak', amount: 1, target: 'target' }] }] },
 });
 def({
   id: 'twin_blades',
@@ -355,8 +355,8 @@ def({
   archetype: 'ember',
   cost: 1,
   target: 'self',
-  effects: [{ kind: 'block', amount: 6 }, { kind: 'gainEmber', amount: 3 }],
-  upgrade: { effects: [{ kind: 'block', amount: 9 }, { kind: 'gainEmber', amount: 4 }] },
+  effects: [{ kind: 'block', amount: 6 }, { kind: 'gainEmber', amount: 1 }],
+  upgrade: { effects: [{ kind: 'block', amount: 9 }, { kind: 'gainEmber', amount: 1 }] },
 });
 def({
   id: 'ember_burst',
@@ -390,7 +390,7 @@ def({
   cost: 1,
   target: 'self',
   effects: [{ kind: 'status', status: 'emberHeart', amount: 1, target: 'self' }],
-  upgrade: { effects: [{ kind: 'status', status: 'emberHeart', amount: 2, target: 'self' }] },
+  upgrade: { cost: 0 },
 });
 def({
   id: 'ignite',
@@ -402,12 +402,12 @@ def({
   target: 'enemy',
   effects: [
     { kind: 'status', status: 'burn', amount: 3, target: 'target' },
-    { kind: 'gainEmber', amount: 1 },
+    { kind: 'status', status: 'energyNext', amount: 1, target: 'self' },
   ],
   upgrade: {
     effects: [
       { kind: 'status', status: 'burn', amount: 5, target: 'target' },
-      { kind: 'gainEmber', amount: 1 },
+      { kind: 'status', status: 'energyNext', amount: 1, target: 'self' },
     ],
   },
 });
@@ -466,13 +466,13 @@ def({
   target: 'self',
   effects: [
     { kind: 'draw', amount: 1 },
-    { kind: 'gainEmber', amount: 2 },
+    { kind: 'status', status: 'energyNext', amount: 1, target: 'self' },
     { kind: 'conditional', cond: { kind: 'emberAtLeast', value: 8 }, then: [{ kind: 'draw', amount: 1 }] },
   ],
   upgrade: {
     effects: [
       { kind: 'draw', amount: 2 },
-      { kind: 'gainEmber', amount: 2 },
+      { kind: 'status', status: 'energyNext', amount: 1, target: 'self' },
       { kind: 'conditional', cond: { kind: 'emberAtLeast', value: 8 }, then: [{ kind: 'draw', amount: 1 }] },
     ],
   },
@@ -517,8 +517,8 @@ def({
   archetype: 'ember',
   cost: 1,
   target: 'self',
-  effects: [{ kind: 'exhaustHand', count: 1 }, { kind: 'gainEmber', amount: 5 }],
-  upgrade: { effects: [{ kind: 'exhaustHand', count: 1, choose: true }, { kind: 'gainEmber', amount: 5 }] },
+  effects: [{ kind: 'exhaustHand', count: 1 }, { kind: 'gainEmber', amount: 2 }],
+  upgrade: { effects: [{ kind: 'exhaustHand', count: 1, choose: true }, { kind: 'gainEmber', amount: 2 }] },
 });
 def({
   id: 'cinder_mend',
@@ -656,13 +656,13 @@ def({
   target: 'enemy',
   exhaust: true,
   effects: [
-    { kind: 'conditional', cond: { kind: 'targetBurning' }, then: [{ kind: 'gainEmber', amount: 1 }] },
+    { kind: 'conditional', cond: { kind: 'targetBurning' }, then: [{ kind: 'status', status: 'energyNext', amount: 1, target: 'self' }] },
     { kind: 'status', status: 'burn', amount: 1, target: 'target' },
     { kind: 'draw', amount: 1 },
   ],
   upgrade: {
     effects: [
-      { kind: 'conditional', cond: { kind: 'targetBurning' }, then: [{ kind: 'gainEmber', amount: 1 }] },
+      { kind: 'conditional', cond: { kind: 'targetBurning' }, then: [{ kind: 'status', status: 'energyNext', amount: 1, target: 'self' }] },
       { kind: 'status', status: 'burn', amount: 2, target: 'target' },
       { kind: 'draw', amount: 1 },
     ],
@@ -680,8 +680,8 @@ def({
   cost: 0,
   target: 'self',
   exhaust: true,
-  effects: [{ kind: 'draw', amount: 2 }, { kind: 'gainEmber', amount: 1 }],
-  upgrade: { effects: [{ kind: 'draw', amount: 2 }, { kind: 'gainEmber', amount: 2 }] },
+  effects: [{ kind: 'draw', amount: 2 }, { kind: 'status', status: 'energyNext', amount: 1, target: 'self' }],
+  upgrade: { effects: [{ kind: 'draw', amount: 2 }, { kind: 'status', status: 'energyNext', amount: 2, target: 'self' }] },
   flavor: '别人不要的，我要。',
 });
 def({
@@ -783,13 +783,13 @@ def({
   exhaust: true,
   effects: [
     { kind: 'exhaustHand', count: 2 },
-    { kind: 'gainEmber', amount: 4 },
+    { kind: 'status', status: 'energyNext', amount: 2, target: 'self' },
     { kind: 'draw', amount: 2 },
   ],
   upgrade: {
     effects: [
       { kind: 'exhaustHand', count: 2, choose: true },
-      { kind: 'gainEmber', amount: 5 },
+      { kind: 'status', status: 'energyNext', amount: 2, target: 'self' },
       { kind: 'draw', amount: 3 },
     ],
   },
@@ -936,8 +936,8 @@ def({
   cost: 0,
   target: 'self',
   exhaust: true,
-  effects: [{ kind: 'tempStrength', amount: 1 }, { kind: 'gainEmber', amount: 2 }],
-  upgrade: { effects: [{ kind: 'tempStrength', amount: 2 }, { kind: 'gainEmber', amount: 3 }] },
+  effects: [{ kind: 'tempStrength', amount: 1 }, { kind: 'gainEmber', amount: 1 }],
+  upgrade: { effects: [{ kind: 'tempStrength', amount: 2 }, { kind: 'gainEmber', amount: 1 }] },
 });
 def({
   id: 'inflame',
@@ -1085,8 +1085,8 @@ def({
   owner: 'scholar',
   cost: 1,
   target: 'enemy',
-  effects: [{ kind: 'damage', amount: 7 }, { kind: 'draw', amount: 1 }, { kind: 'conditional', cond: { kind: 'hasEcho' }, then: [{ kind: 'gainEmber', amount: 1 }] }],
-  upgrade: { effects: [{ kind: 'damage', amount: 10 }, { kind: 'draw', amount: 1 }, { kind: 'conditional', cond: { kind: 'hasEcho' }, then: [{ kind: 'gainEmber', amount: 1 }] }] },
+  effects: [{ kind: 'damage', amount: 7 }, { kind: 'draw', amount: 1 }],
+  upgrade: { effects: [{ kind: 'damage', amount: 10 }, { kind: 'draw', amount: 1 }] },
 });
 def({
   id: 'resonance',
@@ -1143,12 +1143,12 @@ def({
   target: 'self',
   effects: [
     { kind: 'draw', amount: 2 },
-    { kind: 'conditional', cond: { kind: 'hasEcho' }, then: [{ kind: 'gainEmber', amount: 2 }] },
+    { kind: 'conditional', cond: { kind: 'hasEcho' }, then: [{ kind: 'gainEmber', amount: 1 }] },
   ],
   upgrade: {
     effects: [
       { kind: 'draw', amount: 3 },
-      { kind: 'conditional', cond: { kind: 'hasEcho' }, then: [{ kind: 'gainEmber', amount: 2 }] },
+      { kind: 'conditional', cond: { kind: 'hasEcho' }, then: [{ kind: 'gainEmber', amount: 1 }] },
     ],
   },
 });
@@ -1291,10 +1291,10 @@ def({
   target: 'self',
   exhaust: true,
   effects: [
-    { kind: 'doubleEmber' },
+    { kind: 'doubleEmber', max: 3 },
     { kind: 'draw', amount: 2 },
   ],
-  upgrade: { cost: 0 },
+  upgrade: { effects: [{ kind: 'doubleEmber', max: 3 }, { kind: 'draw', amount: 3 }] },
 });
 def({
   id: 'foresight',
@@ -1344,7 +1344,7 @@ def({
 def({
   id: 'slime', name: '黏液', type: 'status', rarity: 'status', archetype: 'status',
   cost: 1, target: 'self', effects: [], exhaust: true, upgrade: {},
-  flavor: '花费一点能量清除，或让它暂时留在循环里。',
+  flavor: '花费一点余烬清除，或让它暂时留在循环里。',
 });
 def({
   id: 'tangle', name: '缠缚', type: 'status', rarity: 'status', archetype: 'status',

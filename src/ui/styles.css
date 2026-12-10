@@ -985,9 +985,17 @@ h3 {
   text-shadow: 0 1px 3px #000;
   box-shadow: 0 0 18px rgba(0, 0, 0, 0.6), inset 0 0 12px rgba(0, 0, 0, 0.5);
 }
-.orb.energy {
-  background: radial-gradient(circle at 35% 30%, #ffd27a, #c9741f 55%, #6a2d0c);
+.orb.ember-orb {
+  background: radial-gradient(circle at 35% 30%, #ffd27a, #e0651f 52%, #5a1d08);
   border: 2px solid #ffe3a8;
+  cursor: pointer;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+}
+.orb.ember-orb:hover,
+.orb.ember-orb:focus-visible {
+  box-shadow: 0 0 22px rgba(255, 122, 42, 0.55), inset 0 0 12px rgba(0, 0, 0, 0.5);
 }
 .orb .lbl {
   position: absolute;
@@ -997,33 +1005,67 @@ h3 {
   font-weight: 500;
   white-space: nowrap;
 }
-.embermeter {
-  position: relative;
-  display: flex;
-  flex-direction: column;
+.ignite-toggle {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-width: 82px;
-  padding: 5px 8px;
+  gap: 6px;
+  padding: 7px 12px;
   border: 1px solid #95652f;
-  border-radius: 12px;
+  border-radius: 999px;
   background: #25190ee6;
   color: var(--ember-2);
+  font: inherit;
+  font-size: 13px;
   cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s, color 0.15s;
 }
-.embermeter .ember-current {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 24px;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
+.ignite-toggle .ignite-flame {
+  filter: grayscale(0.6);
+  transition: filter 0.15s, transform 0.15s;
 }
-.embermeter .ember-icon { font-size: 20px; }
-.embermeter .lbl {
-  font-size: 12px;
-  color: var(--ember-2);
-  font-weight: 700;
+.ignite-toggle kbd {
+  font-size: 10px;
+  padding: 0 4px;
+  border: 1px solid #95652f;
+  border-radius: 4px;
+  color: var(--text-dim);
+}
+.ignite-toggle:hover:not(:disabled) {
+  background: #3a2414;
+}
+.ignite-toggle.armed {
+  background: linear-gradient(180deg, #ff9a3c, #b3401a);
+  border-color: #ffe3a8;
+  color: #fff;
+  box-shadow: 0 0 16px rgba(255, 122, 42, 0.7);
+}
+.ignite-toggle.armed .ignite-flame {
+  filter: none;
+  transform: scale(1.2);
+  animation: ignite-flicker 0.9s ease-in-out infinite alternate;
+}
+.ignite-toggle:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@keyframes ignite-flicker {
+  from { transform: scale(1.1) rotate(-4deg); }
+  to { transform: scale(1.28) rotate(4deg); }
+}
+.hand .cardwrap.igniting .card {
+  box-shadow: 0 0 0 2px #ff9a3c, 0 0 18px rgba(255, 122, 42, 0.75);
+}
+.hand .cardwrap.igniting.draggable::after {
+  content: '🔥';
+  position: absolute;
+  top: -10px;
+  right: -6px;
+  font-size: 18px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px #ff7a2a);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ignite-toggle.armed .ignite-flame { animation: none; }
 }
 
 /* 战场内简洁记录 */
@@ -2464,3 +2506,25 @@ h3 {
 .card-style-ornate.sm .chead { margin-bottom: 1px; }
 .card-style-ornate.sm .ctype { padding: 0; }
 .card-style-ornate .cflavor { position: relative; z-index: 2; margin: 3px 8px; background: #211a16; border-radius: 3px; }
+
+/* ---------- 旅途地图 ---------- */
+.journey-map .map-svg { max-width: none; min-width: 0; width: 100%; height: 100%; }
+.journey-map .map-wrap { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.journey-svg .map-edge { stroke-dasharray: 6 7; stroke-linecap: round; }
+.journey-svg .map-edge.lit { stroke-dasharray: none; stroke-opacity: .8; }
+.journey-svg .map-edge.next { stroke: var(--ember); stroke-dasharray: 6 4; }
+.journey-svg .map-edge.branch { stroke: #ffe7a6; stroke-width: 4; stroke-dasharray: none; }
+.journey-svg .map-node.unreached { opacity: .55; }
+.journey-svg .map-node.spent-camp .node-ring { fill: #2a2520; stroke: #7d6a4c; }
+.journey-svg .map-node.spent-camp text { opacity: .6; }
+.journey-svg .explored-mark { fill: #a8e2a0; font-weight: 700; }
+.oil-meter { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid #c9a24a55; border-radius: 999px; background: #1b1712cc; font-size: 12px; color: #f1dfb8; }
+.oil-meter b { color: #ffd27a; font-weight: 600; }
+.oil-pips { display: inline-flex; gap: 3px; }
+.oil-pips i { width: 8px; height: 12px; border-radius: 4px 4px 3px 3px; background: #3a3025; border: 1px solid #6d5634; }
+.oil-pips i.full { background: linear-gradient(180deg, #ffd27a, #ff8a3a); border-color: #ffb347; box-shadow: 0 0 4px #ff8a3a88; }
+.oil-meter.low b, .oil-meter.low > span:last-child { color: #ffb08a; }
+.oil-meter.empty { border-color: #d0614f; }
+.oil-meter.empty b, .oil-meter.empty > span:last-child { color: #ff8a7a; }
+.stat.lamp-oil.empty { color: #ff8a7a; }
+.route-outlook dd.danger { color: #ff9d8a; }

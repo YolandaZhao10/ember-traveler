@@ -29,7 +29,7 @@ function withCards(effects: Effect[], run: (cs: CombatState) => void, patch: Par
     for (const enemy of cs.enemies) { enemy.hp = enemy.maxHp = 1000; enemy.block = 0; enemy.statuses = {}; }
     cs.player.hand = [instance(SOURCE)];
     cs.player.draw = []; cs.player.discard = []; cs.player.exhaust = [];
-    cs.player.energy = 20; cs.player.block = 0; cs.player.statuses = {};
+    cs.player.ember = 20; cs.player.block = 0; cs.player.statuses = {};
     run(cs);
   } finally {
     for (const [id, original] of originals) {
@@ -196,7 +196,7 @@ describe('全手牌弃置和限定诅咒消耗', () => {
       expect(result.player.hand.map(c => c.uid)).toEqual(['plain', 'drawn-curse']);
       expect(result.player.exhaust.map(c => c.uid)).toEqual(['curse-a', 'curse-b']);
       expect(result.player.discard.map(c => c.uid)).toEqual([SOURCE]);
-      expect(result.player.energy).toBe(22);
+      expect(result.player.ember).toBe(22);
       expect(result.enemies[0].hp).toBe(996);
     }, { target: 'enemy' });
   });
@@ -207,7 +207,7 @@ describe('全手牌弃置和限定诅咒消耗', () => {
       const result = playCard(cs, SOURCE, null).state;
       expect(result.player.hand.map(c => c.uid)).toEqual(['plain']);
       expect(result.player.exhaust).toEqual([]);
-      expect(result.player.energy).toBe(20);
+      expect(result.player.ember).toBe(20);
     });
   });
 

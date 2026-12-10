@@ -2,7 +2,7 @@
 export const RELIC_TUNING = {
   flintDamage: 3,
   canteenHeal: 4,
-  censerOpeningEmber: 3,
+  censerOpeningEmber: 2,
   censerMinimumEmber: 2,
   phoenixHeal: 1,
   lensInterval: 2,

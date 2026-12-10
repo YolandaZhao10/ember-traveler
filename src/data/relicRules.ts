@@ -13,7 +13,7 @@ function conditionText(c: RelicCondition): string {
     case 'cardsAtMost': return `本回合出牌不超过 ${c.value} 张`;
     case 'exhaustedAtLeast': return `本回合消耗至少 ${c.value} 张牌`;
     case 'handAtLeast': return `手牌至少 ${c.value} 张`;
-    case 'energyAtLeast': return `剩余能量不少于 ${c.value}`;
+    case 'energyAtLeast': return `剩余余烬不少于 ${c.value}`;
     case 'hpLostAtLeast': return `本回合因卡牌失去至少 ${c.value} 点生命`;
   }
 }
@@ -21,13 +21,14 @@ function effectText(e: RelicCombatEffect): string {
   switch (e.kind) {
     case 'block': return `获得 ${e.amount} 点格挡`;
     case 'draw': return `抽 ${e.amount} 张牌`;
-    case 'energy': return `获得 ${e.amount} 点能量`;
+    case 'energy': return `获得 ${e.amount} 点余烬`;
     case 'ember': return `获得 ${e.amount} 点余烬`;
     case 'heal': return `回复 ${e.amount} 点生命`;
     case 'damageAll': return `对所有敌人造成 ${e.amount} 点固定伤害（可被格挡）`;
     case 'damageLowest': return `对生命最低的敌人造成 ${e.amount} 点固定伤害（可被格挡）`;
     case 'charge': return `手中每张保留的蓄力牌额外蓄力 ${e.amount} 次`;
-    case 'status': return `获得 ${e.amount} 层${STATUSES[e.status].name}${e.status === 'regen' ? '（回合末治疗后减少1层）' : ''}`;
+    case 'status': if (e.status === 'energyNext') return `下回合获得 ${e.amount} 点余烬`;
+      return `获得 ${e.amount} 层${STATUSES[e.status].name}${e.status === 'regen' ? '（回合末治疗后减少1层）' : ''}`;
     case 'enemyStatus': return `对${e.target === 'all' ? '所有敌人' : '生命最低的敌人'}施加 ${e.amount} 层${STATUSES[e.status].name}`;
     case 'cleanse': return `移除自身 ${e.amount} 层${STATUSES[e.status].name}`;
   }

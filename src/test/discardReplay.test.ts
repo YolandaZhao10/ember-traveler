@@ -32,10 +32,10 @@ describe.each([false, true])('回血牌与血誓重演（升级=%s）', up => {
   });
   it('免目标牌能量，准确攻击选定敌人，来源消耗且原牌仍在弃牌堆', () => {
     const cs = fixture(up); cs.player.discard = [card('titan_blows')];
-    cs.player.energy = up ? 1 : 2;
+    cs.player.ember = up ? 1 : 2;
     const saved = JSON.stringify(cs), result = replay(cs, 'titan_blows');
     expect(JSON.stringify(cs)).toBe(saved);
-    expect(result.state.player.energy).toBe(0);
+    expect(result.state.player.ember).toBe(0);
     expect(result.state.enemies[0].hp).toBe(1000);
     expect(result.state.enemies[1].hp).toBeLessThan(1000);
     expect(result.state.player.discard).toEqual(cs.player.discard);
@@ -68,9 +68,9 @@ describe('弃牌重放的事务与联动', () => {
     expect(replay(cs, 'strike', null).state).toBe(cs);
     cs.enemies[1].hp = 0;
     expect(replay(cs).state).toBe(cs);
-    cs.player.energy = 1;
+    cs.player.ember = 1;
     expect(replay(cs, 'strike', 'e0').state).toBe(cs);
-    cs.player.energy = 3; cs.player.exhaust = [card('titan_blows')];
+    cs.player.ember = 3; cs.player.exhaust = [card('titan_blows')];
     expect(replay(cs, 'titan_blows', 'e0').state).toBe(cs);
   });
   it('失血与余烬费用照常支付，不能无视余烬门槛', () => {
@@ -79,7 +79,10 @@ describe('弃牌重放的事务与联动', () => {
     const emberCard = Object.values(CARDS).find(c => c.requireEmber && !c.hpFallback && c.type === 'attack')!;
     cs.player.discard = [card(emberCard.id)]; cs.player.ember = 0;
     expect(replay(cs, emberCard.id).state).toBe(cs);
-    cs.player.ember = emberCard.requireEmber!;
+    // 来源牌自身的费用先从余烬里付，余下的才用来满足被重放牌的余烬门槛。
+    cs.player.ember = emberCard.requireEmber! + CARDS.oath_reenactment.cost - 1;
+    expect(replay(cs, emberCard.id).state).toBe(cs);
+    cs.player.ember = emberCard.requireEmber! + CARDS.oath_reenactment.cost;
     const after = replay(cs, emberCard.id).state;
     expect(after.player.ember).toBe(0);
     expect(after.enemies[1].hp).toBeLessThan(1000);
@@ -103,7 +106,7 @@ describe('弃牌重放的事务与联动', () => {
     expect(after.player.cardsPlayedThisTurn).toBe(4);
     expect(after.player.attacksPlayedThisTurn).toBe(2);
     expect(after.enemies[1].hp).toBe(988);
-    expect(after.player.energy).toBe(1);
+    expect(after.player.ember).toBe(1);
     expect(after.player.statuses.echo ?? 0).toBe(0);
     expect(after.player.exhaust).toHaveLength(1);
     expect(after.player.discard.filter(c => c.uid === 'strike')).toHaveLength(1);
@@ -131,7 +134,7 @@ describe('弃牌重放的事务与联动', () => {
   it('回响的第二次重放仍检查余烬费用，不能透支', () => {
     const cs = fixture();
     const paid = Object.values(CARDS).find(c => c.requireEmber && !c.hpFallback && c.type === 'attack')!;
-    cs.player.discard = [card(paid.id)]; cs.player.ember = paid.requireEmber!; cs.player.statuses.echo = 1;
+    cs.player.discard = [card(paid.id)]; cs.player.ember = paid.requireEmber! + CARDS.oath_reenactment.cost; cs.player.statuses.echo = 1;
     const after = replay(cs, paid.id).state;
     expect(after.player.ember).toBe(0);
     expect(after.player.attacksPlayedThisTurn).toBe(1);
@@ -156,7 +159,7 @@ describe('弃牌重放的事务与联动', () => {
     expect(R.combatPlayCard(JSON.parse(JSON.stringify(run)), 'oath_reenactment', 'e1', 'strike').run).toEqual(result.run);
   });
   it('平衡机器人能主动选择弃牌中的高费攻击，实际执行而非跳过新牌', () => {
-    const cs = fixture(true); cs.player.discard = [card('defend'), card('titan_blows')]; cs.player.energy = 1;
+    const cs = fixture(true); cs.player.discard = [card('defend'), card('titan_blows')]; cs.player.ember = 1;
     const move = planMove(cs, { depth: 2, width: 3, engines: false });
     expect(move?.uid).toBe('oath_reenactment');
     expect(move?.replayUid).toBe('titan_blows');

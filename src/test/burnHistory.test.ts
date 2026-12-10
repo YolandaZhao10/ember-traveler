@@ -16,7 +16,7 @@ function battle(enemies = ['tomb_puppet', 'tomb_puppet'], relics: string[] = [])
 }
 function use(cs: CombatState, id: string, target = 'e0', up = false) {
   cs.player.hand.push(card(id, up, `${id}-${cs.player.cardsPlayedThisTurn}`));
-  cs.player.energy = 9;
+  cs.player.ember = 9;
   return playCard(cs, cs.player.hand[cs.player.hand.length - 1].uid, target).state;
 }
 const context = (cs: CombatState, i = 0) => ({ player: cs.player, target: cs.enemies[i], relics: cs.relics, isFirstAttack: true, crescendoBonus: 0 });
@@ -38,7 +38,8 @@ describe('旧火重燃与逐敌燃烧记录', () => {
     expect(describeCard(card(ID, up), context(cs))).toContain('当前 4 层');
     expect(cs).toEqual(before);
     const result = playCard(cs, ID, 'e0');
-    expect(result.state.player.energy).toBe(3 - (up ? 1 : 2));
+    // 上回合剩 8 点（9 - 拨炭 1 费）+ 添火 3。
+    expect(result.state.player.ember).toBe(11 - (up ? 1 : 2));
     expect(result.state.player.exhaust.filter(c => c.uid === ID)).toHaveLength(1);
     expect(result.state.enemies[0]).toMatchObject({ statuses: { burn: 7 }, burnApplied: 8 });
     expect(result.state.enemies[1].burnApplied).toBe(0);
@@ -92,11 +93,11 @@ describe('旧火重燃与逐敌燃烧记录', () => {
 
   it('回响按每次实际结算时的累计值重放，本牌施加也记账，只扣一次费/消耗一个实体', () => {
     const cs = use(battle(), 'tend_coals', 'e0', true);
-    cs.player.hand = [card(ID)]; cs.player.energy = 3; cs.player.statuses.echo = 1;
+    cs.player.hand = [card(ID)]; cs.player.ember = 3; cs.player.statuses.echo = 1;
     const result = playCard(cs, ID, 'e0');
     expect(result.events.filter(e => e.type === 'status' && e.status === 'burn').map(e => e.type === 'status' ? e.amount : 0)).toEqual([4, 8]);
     expect(result.state.enemies[0]).toMatchObject({ statuses: { burn: 16 }, burnApplied: 16 });
-    expect(result.state.player).toMatchObject({ energy: 1, cardsPlayedThisTurn: 3 });
+    expect(result.state.player).toMatchObject({ ember: 1, cardsPlayedThisTurn: 3 });
     expect(result.state.player.exhaust).toEqual([card(ID)]);
     expect(result.state.player.statuses.echo ?? 0).toBe(0);
   });

@@ -9,9 +9,9 @@ import { chooseExhaust, exhaustPriority, playOptions } from './playOptions';
 
 const CHOSEN = [
   { id: 'sift_ash', count: 1, base: '消耗手牌中随机 1 张牌，抽 2 张牌。', up: '选择手牌中 1 张牌消耗，抽 3 张牌。' },
-  { id: 'ash_shell', count: 1, base: '消耗手牌中随机 1 张牌，获得 14 点格挡，获得 2 点余烬。消耗。', up: '选择手牌中 1 张牌消耗，获得 18 点格挡，获得 2 点余烬。消耗。' },
+  { id: 'ash_shell', count: 1, base: '消耗手牌中随机 1 张牌，获得 14 点格挡，获得 1 点余烬。消耗。', up: '选择手牌中 1 张牌消耗，获得 18 点格挡，获得 1 点余烬。消耗。' },
   { id: 'burial_veil', count: 2, base: '消耗手牌中随机 2 张牌，获得 13 点格挡，抽 1 张牌。消耗。', up: '选择手牌中 2 张牌消耗，获得 18 点格挡，抽 2 张牌。消耗。' },
-  { id: 'ash_offering', count: 2, base: '消耗手牌中随机 2 张牌，获得 4 点余烬，抽 2 张牌。消耗。', up: '选择手牌中 2 张牌消耗，获得 5 点余烬，抽 3 张牌。消耗。' },
+  { id: 'ash_offering', count: 2, base: '消耗手牌中随机 2 张牌，下回合获得 2 点余烬，抽 2 张牌。消耗。', up: '选择手牌中 2 张牌消耗，下回合获得 2 点余烬，抽 3 张牌。消耗。' },
 ] as const;
 const ids = CHOSEN.map(c => c.id) as readonly string[];
 /** 之后的调整里，这几张牌的升级版也改为选择消耗；逐张的结算在各自的调整测试里覆盖。 */
@@ -26,7 +26,7 @@ function battle(id: string, upgraded: boolean, others: string[] = OTHERS): Comba
   cs.player.hand = [card(id, 'src', upgraded), ...others.map((o, i) => card(o, `h${i}`))];
   cs.player.draw = Array.from({ length: 12 }, (_, i) => card('defend', `d${i}`));
   cs.player.discard = []; cs.player.exhaust = [];
-  cs.player.energy = 3;
+  cs.player.ember = 3;
   return cs;
 }
 const exhausted = (cs: CombatState) => cs.player.exhaust.map(c => c.uid).filter(uid => uid !== 'src');
@@ -95,9 +95,9 @@ describe('拾灰者：升级后选择消耗哪几张手牌', () => {
     expect(exhausted(res.state)).toEqual([]);
     const p = res.state.player;
     if (id === 'sift_ash') expect(p.hand).toHaveLength(3);
-    if (id === 'ash_shell') expect([p.block, p.ember]).toEqual([18, 2]);
+    if (id === 'ash_shell') expect([p.block, p.ember]).toEqual([18, 3]);
     if (id === 'burial_veil') expect([p.block, p.hand.length]).toEqual([18, 2]);
-    if (id === 'ash_offering') expect([p.ember, p.hand.length]).toEqual([5, 3]);
+    if (id === 'ash_offering') expect([p.ember, p.statuses.energyNext, p.hand.length]).toEqual([2, 2, 3]);
   });
 
   it.each(CHOSEN)('$id 基础版仍然随机：不需要选择，消耗的牌与随机数消耗和改动前一致', ({ id, count }) => {
@@ -129,7 +129,7 @@ describe('拾灰者：升级后选择消耗哪几张手牌', () => {
     expect(exhausted(done.state)).toEqual(['h1', 'd10']);
     expect(done.state.player.statuses.echo ?? 0).toBe(0);
     expect(done.state.player.hand.map(c => c.uid)).toEqual(['h0', 'h2', 'h3', 'd11', 'd9', 'd8', 'd7', 'd6']);
-    expect(done.state.player.energy).toBe(2);
+    expect(done.state.player.ember).toBe(2);
   });
 
   it('回响重放时没有手牌可选就跳过消耗，其余效果照常', () => {
@@ -169,7 +169,7 @@ describe('拾灰者：升级后选择消耗哪几张手牌', () => {
     const cs = createCombat('chosen-legacy', ['tomb_puppet'], 'normal', [], 60, 60, [], makeRng('LEGACY', 'c'), 100, 'oathbound').state;
     cs.player.hand = [card('oath_reenactment', 'src')];
     cs.player.discard = [card('strike', 'target')];
-    cs.player.energy = 3;
+    cs.player.ember = 3;
     const legacy = playCard(cs, 'src', 'e0', 'target');
     expect(legacy.state).not.toBe(cs);
     expect(legacy.pending).toBeUndefined();
@@ -182,7 +182,7 @@ describe('拾灰者：升级后选择消耗哪几张手牌', () => {
 describe('测试机器人的选牌规则', () => {
   it('优先诅咒和状态牌，其次打击、防御，再其次本回合打不出的牌，最后才是其他牌', () => {
     const cs = battle('sift_ash', true, ['tend_coals', 'titan_blows', 'defend', 'ashes', 'strike', 'dazed']);
-    cs.player.energy = 1;
+    cs.player.ember = 1;
     const hand = cs.player.hand.slice(1);
     expect(hand.map(c => exhaustPriority(cs, c))).toEqual([3, 2, 1, 0, 1, 0]);
     expect(chooseExhaust(cs, hand, 6).map(uid => hand.find(c => c.uid === uid)!.defId)).toEqual(['ashes', 'dazed', 'defend', 'strike', 'titan_blows', 'tend_coals']);
@@ -202,7 +202,7 @@ describe('测试机器人的选牌规则', () => {
       expect(exhausted(res.state).slice(0, count)).toEqual(count === 1 ? ['h3'] : ['h3', 'h1']);
     }
     const cs = battle('sift_ash', true, ['ashes', 'ashes']);
-    cs.player.energy = 1;
+    cs.player.ember = 1;
     const move = planMove(cs, { depth: 2, width: 3, engines: true });
     if (move) expect(playCard(cs, move.uid, move.target, move.replayUid).state).not.toBe(cs);
     expect(CARDS.sift_ash.upgrade?.effects?.[0]).toEqual({ kind: 'exhaustHand', count: 1, choose: true });

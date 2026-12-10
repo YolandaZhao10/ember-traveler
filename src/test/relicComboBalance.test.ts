@@ -59,7 +59,7 @@ describe('有限牌组的遗物组合资源上限', () => {
     cs = emptyHand(cs, first);
     expect(cs.player.cardsPlayedThisTurn).toBe(12);
     expect(cs.player.attacksPlayedThisTurn).toBe(12);
-    expect(cs.player.energy).toBe(5);
+    expect(cs.player.ember).toBe(5);
     expect(cs.player.block).toBe(6);
     expect(draws(first)).toBe(2);
     expect(cs.player.draw).toHaveLength(18);
@@ -67,48 +67,48 @@ describe('有限牌组的遗物组合资源上限', () => {
     for (const relic of cs.relics) expect(procs(first, relic)).toBe(1);
 
     cs = nextTurn(cs);
-    expect(cs.player.energy).toBe(3);
+    expect(cs.player.ember).toBe(8); // 上回合剩 5 + 添火 3
     expect(cs.player.block).toBe(0);
     const second: CombatEvent[] = [];
     cs = emptyHand(cs, second);
     expect(cs.player.cardsPlayedThisTurn).toBe(7);
-    expect(cs.player.energy).toBe(5);
+    expect(cs.player.ember).toBe(10);
     expect(cs.player.block).toBe(6);
     expect(draws(second)).toBe(2);
     expect(cs.player.draw).toHaveLength(11);
     for (const relic of cs.relics) expect(procs(second, relic)).toBe(1);
   });
 
-  it('多次消耗与十二张技能不重复返能，残页蓄能到下一轮，两个触发器逐回合重置', () => {
+  it('多次消耗与十二张技能不重复返余烬，残页蓄能到下一轮，两个触发器逐回合重置', () => {
     let cs = battle('traveler', ['foundry_core', 'unwritten_page'],
       [...copies('tinder_bundle', 3), ...copies('shutter_lamp', 7)],
       [...copies('shutter_lamp', 2), ...copies('tinder_bundle', 2), ...copies('shutter_lamp', 15)]);
     const first: CombatEvent[] = [];
     cs = emptyHand(cs, first);
     expect(cs.player.skillsPlayedThisTurn).toBe(12);
-    expect(cs.player.exhaust).toHaveLength(12); // 干薪束与掩灯都消耗，返能仍只触发一次
-    expect(cs.player.energy).toBe(4);
+    expect(cs.player.exhaust).toHaveLength(12); // 干薪束与掩灯都消耗，返余烬仍只触发一次
+    expect(cs.player.ember).toBe(7); // 3 + 三张干薪束各 1 + 动力核 1
     expect(cs.player.statuses.energyNext).toBe(1);
     expect(draws(first)).toBe(2);
     for (const relic of cs.relics) expect(procs(first, relic)).toBe(1);
 
     cs = nextTurn(cs);
-    expect(cs.player.energy).toBe(4);
+    expect(cs.player.ember).toBe(11); // 7 + 添火 3 + 残页 1
     expect(cs.player.statuses.energyNext ?? 0).toBe(0);
     const second: CombatEvent[] = [];
     cs = emptyHand(cs, second);
     expect(cs.player.skillsPlayedThisTurn).toBe(7);
     expect(cs.player.exhaust).toHaveLength(19);
-    expect(cs.player.energy).toBe(5);
+    expect(cs.player.ember).toBe(14); // 两张干薪束各 1 + 动力核 1
     expect(cs.player.statuses.energyNext).toBe(1);
     expect(draws(second)).toBe(2);
     for (const relic of cs.relics) expect(procs(second, relic)).toBe(1);
     cs = nextTurn(cs);
-    expect(cs.player.energy).toBe(4);
+    expect(cs.player.ember).toBe(18);
     expect(cs.player.statuses.energyNext ?? 0).toBe(0);
   });
 
-  it('旧书与黑日叠加镜像时能力不被回响复制，五次重放计五次出牌，门钥每轮只返一次能量', () => {
+  it('旧书与黑日叠加镜像时能力不被回响复制，五次重放计五次出牌，门钥每轮只返一次余烬', () => {
     let cs = battle('scholar', ['old_tome', 'black_sun', 'echo_key', 'clocktower_gear'],
       [mirror, mirror, mirror, 'whisper_needle', 'whisper_needle'],
       ['whisper_needle', mirror, ...copies('whisper_needle', 8)]);
@@ -117,7 +117,7 @@ describe('有限牌组的遗物组合资源上限', () => {
     expect(cs.player.powerInstances).toHaveLength(3);
     expect(cs.player.statuses.echo).toBe(2);
     expect(cs.player.cardsPlayedThisTurn).toBe(3);
-    expect(cs.player.energy).toBe(3);
+    expect(cs.player.ember).toBe(3);
     expect(procs(first, 'old_tome')).toBe(1);
     expect(procs(first, 'black_sun')).toBe(1);
     expect(procs(first, 'echo_key')).toBe(0);
@@ -126,12 +126,12 @@ describe('有限牌组的遗物组合资源上限', () => {
     expect(cs.enemies[0].hp).toBe(990); // 本体 + 回响 + 三张独立镜像，每次 2 点伤害。
     expect(cs.player.cardsPlayedThisTurn).toBe(8);
     expect(cs.player.attacksPlayedThisTurn).toBe(5);
-    expect(cs.player.energy).toBe(5);
-    expect(cs.player.block).toBe(18);
+    expect(cs.player.ember).toBe(5);
+    expect(cs.player.block).toBe(28); // 黑日 8 + 门钥 4 + 齿轮 6 + 低语针在回响下 5 次各 2
     expect(cs.player.statuses.echo).toBe(1);
     cs = emptyHand(cs, first);
     expect(cs.player.cardsPlayedThisTurn).toBe(11);
-    expect(cs.player.energy).toBe(5);
+    expect(cs.player.ember).toBe(5);
     expect(cs.player.statuses.echo ?? 0).toBe(0);
     for (const relic of cs.relics) expect(procs(first, relic)).toBe(1);
 
@@ -140,16 +140,16 @@ describe('有限牌组的遗物组合资源上限', () => {
     cs = use(cs, second, 'mirror');
     expect(cs.player.powerInstances).toHaveLength(4);
     expect(cs.player.statuses.echo).toBe(1);
-    expect(cs.player.energy).toBe(3);
+    expect(cs.player.ember).toBe(8); // 上回合剩 5 + 添火 3
     const enemyHp = cs.enemies[0].hp;
     cs = use(cs, second, 'whisper_needle');
     expect(enemyHp - cs.enemies[0].hp).toBe(12);
     expect(cs.player.cardsPlayedThisTurn).toBe(7);
     expect(cs.player.attacksPlayedThisTurn).toBe(6);
-    expect(cs.player.energy).toBe(5);
-    expect(cs.player.block).toBe(10);
+    expect(cs.player.ember).toBe(10);
+    expect(cs.player.block).toBe(12); // 门钥 4 + 齿轮 6 + 低语针在回响下 2
     cs = emptyHand(cs, second);
-    expect(cs.player.energy).toBe(5);
+    expect(cs.player.ember).toBe(10);
     expect(procs(second, 'old_tome')).toBe(1);
     expect(procs(second, 'black_sun')).toBe(0);
     expect(procs(second, 'echo_key')).toBe(1);
@@ -166,7 +166,7 @@ describe('有限牌组的遗物组合资源上限', () => {
     expect(cs.player.exhaust).toHaveLength(1);
     expect(cs.player.cardsPlayedThisTurn).toBe(3);
     expect(cs.player.skillsPlayedThisTurn).toBe(2);
-    expect(cs.player.energy).toBe(5);
+    expect(cs.player.ember).toBe(5);
     expect(cs.player.statuses.echo ?? 0).toBe(0);
     expect(draws(events)).toBe(3); // 药包自身抽两次，动力核只抽一次。
     expect(procs(events, 'unwritten_page')).toBe(0);
@@ -176,7 +176,7 @@ describe('有限牌组的遗物组合资源上限', () => {
     expect(cs.player.cardsPlayedThisTurn).toBe(11);
     expect(cs.player.skillsPlayedThisTurn).toBe(10);
     expect(cs.player.exhaust).toHaveLength(9); // 两张药包和七张掩灯，各只消耗一次
-    expect(cs.player.energy).toBe(5);
+    expect(cs.player.ember).toBe(5);
     expect(cs.player.statuses.energyNext).toBe(1);
     expect(cs.player.powerInstances).toHaveLength(1);
     expect(draws(events)).toBe(5);

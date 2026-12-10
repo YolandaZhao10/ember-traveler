@@ -17,7 +17,7 @@ export function PileCardChoice({ cardUid }: { cardUid: string }) {
   if (!cs || !source) return null;
   return <Modal title={`${viewCard(source).name} · 选择卡牌`} onClose={closeOverlay} wide>
     <p className="subtitle">{describeCard(source, null, run?.character)}</p>
-    <p className="subtitle">确认时支付 {viewCard(source).cost} 能量。选择只移动一张原牌，不视为打出；后续抽牌照常结算。</p>
+    <p className="subtitle">确认时支付 {viewCard(source).cost} 余烬。选择只移动一张原牌，不视为打出；后续抽牌照常结算。</p>
     <PileChoices cards={choices} selectedUid={choiceUid} onPick={setChoiceUid} onConfirm={confirm} onCancel={closeOverlay} canConfirm={!!choice} busy={busy} />
     <div className="upgrade-actions">
       <button className="btn ghost" aria-keyshortcuts="Escape" onClick={closeOverlay}>取消 Esc</button>
@@ -49,7 +49,7 @@ export function HandExhaustChoice({ cardUid, targetId, replayUid, exhaust, reque
   const names = picked.map(uid => viewCard(request.hand.find(c => c.uid === uid)!).name).join('、');
   return <Modal title={`${viewCard(source).name} · 选择 ${request.count} 张牌${verb}（已选 ${picked.length}/${request.count}）`} onClose={revealed ? undefined : closeOverlay} wide>
     <p className="subtitle">{describeCard(source, null, run?.character)}</p>
-    <p className="subtitle">{request.group > 0 ? `第 ${request.group + 1} 次结算（重放）：从此时的手牌里重新选择。` : `确认时支付 ${viewCard(source).cost} 能量。`}必须选满 {request.count} 张；再点一次已选的牌可以取消选中。{revealed ? '已经抽到新牌，不能取消出牌。' : ''}</p>
+    <p className="subtitle">{request.group > 0 ? `第 ${request.group + 1} 次结算（重放）：从此时的手牌里重新选择。` : `确认时支付 ${viewCard(source).cost} 余烬。`}必须选满 {request.count} 张；再点一次已选的牌可以取消选中。{revealed ? '已经抽到新牌，不能取消出牌。' : ''}</p>
     <PileChoices cards={request.hand} selectedUid={focus} selectedUids={picked} onPick={toggle} onConfirm={confirm} onCancel={cancel} canConfirm={full} busy={busy} cancellable={!revealed} />
     <div className="upgrade-actions">
       {!revealed && <button className="btn ghost" aria-keyshortcuts="Escape" onClick={closeOverlay}>取消 Esc</button>}

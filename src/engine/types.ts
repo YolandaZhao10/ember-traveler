@@ -27,6 +27,7 @@ export type StatusId =
   | 'frail'
   | 'thorns'
   | 'tempThorns'
+  | 'freeIgnite'
   | 'burn'
   | 'metallicize'
   | 'barricade'
@@ -87,7 +88,7 @@ export type Effect =
   | { kind: 'loseHp'; amount: number }
   | { kind: 'takeDamage'; amount: number }
   | { kind: 'tempStrength'; amount: number }
-  | { kind: 'doubleEmber' }
+  | { kind: 'doubleEmber'; max?: number }
   /** choose：由玩家在手牌里选择要弃置的牌，规则同 exhaustHand 的 choose；缺省为随机。 */
   | { kind: 'discardRandom'; count: number | 'all'; choose?: true }
   /** 缺省清除虚弱、易伤、脆弱与燃烧；scope 为 all 时清除自身的全部状态，增益与能力也一并清除。 */
@@ -109,7 +110,7 @@ export type Effect =
   | { kind: 'energy'; amount: number }
   | { kind: 'gainEmber'; amount: number; /** 本回合每次招牌动作计数额外获得的余烬及其上限 */ perSignature?: number; signatureMax?: number }
   | { kind: 'emberBurst'; damagePer?: number; blockPer?: number; aoe?: boolean; /** 不随余烬变化的基础伤害，与每点余烬加成合并为一次命中 */ base?: number }
-  /** plain 只影响卡面写法：蓄能写成「下回合获得 N 点能量」。 */
+  /** plain 只影响卡面写法：蓄能写成「下回合获得 N 点余烬」。 */
   | { kind: 'status'; status: StatusId; amount: number; target: 'target' | 'all' | 'self'; plain?: true }
   | { kind: 'heal'; amount: number }
   /** choose：由玩家在手牌里选择要消耗的牌（必须选满，手牌不足时选完为止）；缺省为随机。 */
@@ -117,7 +118,7 @@ export type Effect =
   | { kind: 'damagePerBurn'; amount: number; aoe?: boolean }
   | { kind: 'reapplyBurn' }
   | { kind: 'spreadBurn' }
-  /** max 缺省表示没有上限；energyPer：每消耗这么多层燃烧另得 1 点能量。 */
+  /** max 缺省表示没有上限；energyPer：每消耗这么多层燃烧另得 1 点余烬。 */
   | { kind: 'burnToEmber'; amount: number; max?: number; energyPer?: number }
   /** 立即结算一次燃烧伤害（与敌人回合开始时的结算相同）；relay：因此死亡的敌人把剩余燃烧施加给其他所有敌人。 */
   | { kind: 'burnTick'; aoe?: boolean; relay?: boolean }
@@ -372,8 +373,7 @@ export interface PowerInstance {
 
 export interface PlayerCombat extends Entity {
   powerInstances?: PowerInstance[];
-  energy: number;
-  maxEnergy: number;
+  /** 唯一的战斗资源：打牌的费用、点燃与余烬类效果都用它。能量已并入余烬，原「能量」效果一律获得余烬。 */
   ember: number;
   draw: CardInstance[];
   hand: CardInstance[];
@@ -445,13 +445,23 @@ export interface MapNode {
   encounterId?: string;
   /** 问号进入后揭示并固定；未访问节点不提前显示内容。 */
   mysteryType?: MysteryType;
+  /** 旅途地图：地点在区域图上的位置，0–1 归一化（x 向右、y 向下）。 */
+  x?: number;
+  y?: number;
+  /** 旅途地图：商店首次进入后保存货架，回头再来仍是同一家店。 */
+  shopState?: ShopState;
 }
 export interface GameMap {
+  /** journey：可以沿路往返的区域图，next 为双向相邻地点；缺省为旧的逐层路线图。 */
+  kind?: 'journey';
   rows: number;
   cols: number;
   nodes: Record<string, MapNode>;
+  /** 旅途地图：入口营地相邻的地点，即开章后第一步可去的地方。 */
   startIds: string[];
   bossId: string;
+  /** 旅途地图：入口营地。开章时站在这里（currentNodeId 为 null），视为已探索。 */
+  entryId?: string;
 }
 
 // ---------- 局内状态 ----------
@@ -478,6 +488,8 @@ export interface RewardState {
   relicTaken: boolean;
   relicChoices?: string[];
   chapterComplete?: ChapterId;
+  /** 旅途地图：战斗胜利已自动补充的灯油，仅用于奖励页展示。 */
+  oil?: number;
 }
 
 export interface ShopItemCard {
@@ -557,6 +569,8 @@ export interface RunState {
   shop: ShopState | null;
   event: EventState | null;
   rest: RestState | null;
+  /** 旅途地图的灯油：每走一段路减 1，耗尽后走路失去生命；营火首次点燃时补满。旧地图不使用。 */
+  lampOil?: number;
   /** 每章可用一次营火精简；与休息、锻造共用本次营火行动。 */
   campRefined?: boolean;
   /** 商店借款。缺省表示从未借过；stage 仅在进店了结期间存在（choice：等待选择，fight：讨债战斗中）。 */

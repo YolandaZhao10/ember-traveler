@@ -13,7 +13,9 @@ function outcomes(list: EventOutcome[]): EventOutcome[] {
 }
 function enter(run: RunState): RunState {
   run.screen = 'map'; run.currentNodeId = null;
-  const id = run.map.startIds[0]; run.map.nodes[id].type = 'event'; run.map.nodes[id].mysteryType = 'event';
+  const id = run.map.startIds[0];
+  // 旅途地图上已探索的地点再去只是路过，这里让同一地点重新算作未探索。
+  run.visited = run.visited.filter(v => v !== id); run.map.nodes[id].type = 'event'; run.map.nodes[id].mysteryType = 'event';
   return R.travelTo(run, id);
 }
 function event(id: string, seed = 'NEW-EVENT'): RunState {

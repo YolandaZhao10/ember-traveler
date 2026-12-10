@@ -17,7 +17,7 @@ function battle(id: string, upgraded: boolean, enemies = 1, relics: string[] = [
   for (const enemy of cs.enemies) { enemy.hp = enemy.maxHp = 1000; enemy.block = 0; enemy.statuses = {}; enemy.burnApplied = 0; }
   cs.player.hand = [card(id, id, upgraded)];
   cs.player.draw = Array.from({ length: 10 }, (_, i) => card('defend', `draw-${i}`));
-  cs.player.energy = 3;
+  cs.player.ember = 3;
   return cs;
 }
 function play(cs: CombatState, id: string, choice?: string | PlayChoice): CombatState {
@@ -50,23 +50,23 @@ describe('拾灰者·焚烧（第二轮）', () => {
     expect(CARDS.furnace_breath.rarity).toBe('uncommon');
     expect([CARDS.everburning.cost, CARDS.everburning.upgrade?.cost]).toEqual([2, 1]);
     const after = play(battle('lingering_fire', false), 'lingering_fire');
-    expect([after.player.energy, burn(after), after.player.block]).toEqual([1, [4], 7]);
+    expect([after.player.ember, burn(after), after.player.block]).toEqual([1, [4], 7]);
   });
 
   it.each([false, true])('灼灰横扫：技能，2 费（升级 1 费），不造成伤害，对所有敌人施加 3 层燃烧（升级=%s）', up => {
     expect([CARDS.scalding_sweep.type, CARDS.scalding_sweep.cost, CARDS.scalding_sweep.upgrade?.cost]).toEqual(['skill', 2, 1]);
     expect(text('scalding_sweep', up)).toBe('对所有敌人施加 3 层燃烧。');
     const after = play(battle('scalding_sweep', up, 2), 'scalding_sweep');
-    expect([burn(after), after.enemies.map(e => e.hp), after.player.energy, after.player.attacksPlayedThisTurn]).toEqual([[3, 3], [1000, 1000], up ? 2 : 1, 0]);
+    expect([burn(after), after.enemies.map(e => e.hp), after.player.ember, after.player.attacksPlayedThisTurn]).toEqual([[3, 3], [1000, 1000], up ? 2 : 1, 0]);
   });
 
-  it.each([false, true])('借火鼓风：每 4/3 层换 1 点能量，没有上限，目标燃烧全部消耗，余数也不留（升级=%s）', up => {
-    expect(text('borrow_flame', up)).toBe(`消耗目标所有燃烧：每 ${up ? 3 : 4} 层获得 1 点能量。消耗。`);
+  it.each([false, true])('借火鼓风：每 4/3 层换 1 点余烬，没有上限，目标燃烧全部消耗，余数也不留（升级=%s）', up => {
+    expect(text('borrow_flame', up)).toBe(`消耗目标所有燃烧：每 ${up ? 3 : 4} 层获得 1 点余烬。消耗。`);
     for (const layers of [0, 2, 11, 40]) {
-      const cs = battle('borrow_flame', up); cs.player.energy = 0;
+      const cs = battle('borrow_flame', up); cs.player.ember = 0;
       if (layers) cs.enemies[0].statuses.burn = layers;
       const after = play(cs, 'borrow_flame');
-      expect([after.player.energy, burn(after)], `${layers} 层`).toEqual([Math.floor(layers / (up ? 3 : 4)), [0]]);
+      expect([after.player.ember, burn(after)], `${layers} 层`).toEqual([Math.floor(layers / (up ? 3 : 4)), [0]]);
     }
   });
 
@@ -74,7 +74,7 @@ describe('拾灰者·焚烧（第二轮）', () => {
     expect(text('detonate', up)).toBe(`移除目标所有燃烧，每层造成 ${up ? 3 : 2} 点伤害。`);
     const cs = battle('detonate', up); cs.enemies[0].statuses.burn = 7;
     const after = play(cs, 'detonate');
-    expect([lost(after), burn(after), after.player.energy]).toEqual([up ? 21 : 14, [0], 1]);
+    expect([lost(after), burn(after), after.player.ember]).toEqual([up ? 21 : 14, [0], 1]);
   });
 
   it.each([false, true])('烟幕护身：格挡固定 7，虚弱 1/2（升级=%s）', up => {
@@ -106,11 +106,11 @@ describe('拾灰者·焚烧（第二轮）', () => {
     expect([lost(after, 0), lost(after, 1), after.enemies.map(e => e.statuses.weak ?? 0)]).toEqual(up ? [15, 25, [0, 0]] : [12, 20, [0, 0]]);
   });
 
-  it.each([false, true])('白热：每层 1 点余烬不设上限，每 3/2 层 1 点能量，抽 3 张（升级=%s）', up => {
-    expect(text('white_hot', up)).toBe(`消耗目标所有燃烧：每层获得 1 点余烬，每 ${up ? 2 : 3} 层获得 1 点能量，抽 3 张牌。消耗。`);
-    const cs = battle('white_hot', up); cs.enemies[0].statuses.burn = 25; cs.player.energy = 1;
+  it.each([false, true])('白热：每层 1 点余烬，最多 3/4 点，目标燃烧全部消耗，抽 3 张（升级=%s）', up => {
+    expect(text('white_hot', up)).toBe(`消耗目标所有燃烧：每层获得 1 点余烬（基础上限 ${up ? 4 : 3} 点），抽 3 张牌。消耗。`);
+    const cs = battle('white_hot', up); cs.enemies[0].statuses.burn = 25; cs.player.ember = 1;
     const after = play(cs, 'white_hot');
-    expect([after.player.ember, after.player.energy, after.player.hand.length, burn(after)]).toEqual([25, up ? 12 : 8, 3, [0]]);
+    expect([after.player.ember, after.player.hand.length, burn(after)]).toEqual([up ? 4 : 3, 3, [0]]);
   });
 
   it.each([false, true])('火葬：稀有技能，3 费，消耗；点燃后立即结算一次燃烧伤害（升级=%s）', up => {
@@ -122,7 +122,7 @@ describe('拾灰者·焚烧（第二轮）', () => {
     const after = play(cs, 'cremation');
     // 燃烧伤害无视格挡；结算后各减 1 层。
     expect([lost(after, 0), lost(after, 1), burn(after), after.enemies[0].block]).toEqual([n, n + 3, [n - 1, n + 2], 50]);
-    expect([after.player.energy, after.player.exhaust.map(c => c.defId), after.player.statuses.burningRelay ?? 0]).toEqual([0, ['cremation'], 0]);
+    expect([after.player.ember, after.player.exhaust.map(c => c.defId), after.player.statuses.burningRelay ?? 0]).toEqual([0, ['cremation'], 0]);
   });
 
   it('火葬：被这次结算烧死的敌人把剩余燃烧传给其他敌人，传过去的燃烧本次不再结算；不灭之火生效时不减层；引火盒照常 +2', () => {
@@ -141,7 +141,7 @@ describe('拾灰者·焚烧（第二轮）', () => {
     expect(text('funeral_pyre', up)).toBe('移除目标所有燃烧，每层造成 6 点伤害，对目标施加 5 层燃烧。');
     const cs = battle('funeral_pyre', up); cs.enemies[0].statuses.burn = 4;
     const after = play(cs, 'funeral_pyre');
-    expect([lost(after), burn(after), after.player.energy]).toEqual([24, [5], up ? 2 : 1]);
+    expect([lost(after), burn(after), after.player.ember]).toEqual([24, [5], up ? 2 : 1]);
     expect(lost(play(battle('funeral_pyre', up), 'funeral_pyre'))).toBe(0);
   });
 
@@ -174,21 +174,21 @@ describe('拾灰者·焚烧（第二轮）', () => {
 
 describe('拾灰者·灰烬（第二轮）', () => {
   it('焚书：基础版随机，升级版选择 1 张消耗，不再抽牌', () => {
-    expect([text('burn_pages', false), text('burn_pages', true)]).toEqual(['消耗手牌中随机 1 张牌，每消耗一张获得 1 点能量。消耗。', '选择手牌中 1 张牌消耗，每消耗一张获得 1 点能量。消耗。']);
-    const cs = battle('burn_pages', true); cs.player.hand.push(card('strike', 'a'), card('defend', 'b')); cs.player.energy = 0;
+    expect([text('burn_pages', false), text('burn_pages', true)]).toEqual(['消耗手牌中随机 1 张牌，每消耗一张获得 1 点余烬。消耗。', '选择手牌中 1 张牌消耗，每消耗一张获得 1 点余烬。消耗。']);
+    const cs = battle('burn_pages', true); cs.player.hand.push(card('strike', 'a'), card('defend', 'b')); cs.player.ember = 0;
     expect(playCard(cs, 'burn_pages', null).pending).toMatchObject({ group: 0, count: 1, action: 'exhaust' });
     const after = play(cs, 'burn_pages', { exhaust: [['b']] });
-    expect([after.player.exhaust.map(c => c.uid), after.player.hand.map(c => c.uid), after.player.energy]).toEqual([['b', 'burn_pages'], ['a'], 1]);
+    expect([after.player.exhaust.map(c => c.uid), after.player.hand.map(c => c.uid), after.player.ember]).toEqual([['b', 'burn_pages'], ['a'], 1]);
   });
 
-  it('藏炭：余烬 3（升级不加），升级版选择 1 张消耗', () => {
-    expect([text('pocket_coals', false), text('pocket_coals', true)]).toEqual(['消耗手牌中随机 1 张牌，获得 3 点余烬。消耗。', '选择手牌中 1 张牌消耗，获得 3 点余烬。消耗。']);
+  it('藏炭：余烬 1（升级不加），升级版选择 1 张消耗', () => {
+    expect([text('pocket_coals', false), text('pocket_coals', true)]).toEqual(['消耗手牌中随机 1 张牌，获得 1 点余烬。消耗。', '选择手牌中 1 张牌消耗，获得 1 点余烬。消耗。']);
   });
 
   it.each([false, true])('骨灰：罕见，2 费，数值不变（升级=%s）', up => {
     expect([CARDS.bone_ash.rarity, CARDS.bone_ash.cost]).toEqual(['uncommon', 2]);
     expect(text('bone_ash', up)).toBe(`造成 ${up ? 25 : 18} 点伤害，消耗区每张牌 +${up ? 3 : 2}。消耗。`);
-    expect(play(battle('bone_ash', up), 'bone_ash').player.energy).toBe(1);
+    expect(play(battle('bone_ash', up), 'bone_ash').player.ember).toBe(1);
   });
 
   it.each([false, true])('尘归尘：消耗手牌中的所有诅咒牌和状态牌，其他牌不动（升级=%s）', up => {
@@ -215,10 +215,10 @@ describe('拾灰者·灰烬（第二轮）', () => {
   });
 
   it('碎片齐射：升级版选择 1 张消耗，伤害 8/12 不变', () => {
-    expect([text('scrap_volley', false), text('scrap_volley', true)]).toEqual(['消耗手牌中随机 1 张牌，每消耗一张获得 1 点能量，对所有敌人造成 8 点伤害。消耗。', '选择手牌中 1 张牌消耗，每消耗一张获得 1 点能量，对所有敌人造成 12 点伤害。消耗。']);
+    expect([text('scrap_volley', false), text('scrap_volley', true)]).toEqual(['消耗手牌中随机 1 张牌，每消耗一张获得 1 点余烬，对所有敌人造成 8 点伤害。消耗。', '选择手牌中 1 张牌消耗，每消耗一张获得 1 点余烬，对所有敌人造成 12 点伤害。消耗。']);
     const cs = battle('scrap_volley', true, 2); cs.player.hand.push(card('strike', 'a'), card('defend', 'b'));
     const after = play(cs, 'scrap_volley', { exhaust: [['a']] });
-    expect([after.enemies.map(e => 1000 - e.hp), after.player.hand.map(c => c.uid), after.player.energy]).toEqual([[12, 12], ['b'], 3]);
+    expect([after.enemies.map(e => 1000 - e.hp), after.player.hand.map(c => c.uid), after.player.ember]).toEqual([[12, 12], ['b'], 3]);
   });
 
   it.each([false, true])('葬灰帷幕带消耗（升级=%s）', up => {
@@ -230,7 +230,7 @@ describe('拾灰者·灰烬（第二轮）', () => {
   });
 
   it.each([false, true])('灰中分拣：选中的牌被消耗而不是弃置，触发消耗联动（升级=%s）', up => {
-    expect(text('ash_sifting', up)).toBe(`从抽牌堆随机 3 张牌中选择 1 张消耗，抽 2 张牌，获得 ${up ? 3 : 1} 点余烬。`);
+    expect(text('ash_sifting', up)).toBe(`从抽牌堆随机 3 张牌中选择 1 张消耗，抽 2 张牌${up ? '，获得 1 点余烬' : ''}。`);
     const cs = battle('ash_sifting', up); cs.player.statuses.ashFeast = 5;
     const pick = cardTransferChoices(cs, cs.player.hand[0])[0].uid;
     const after = play(cs, 'ash_sifting', pick);
@@ -242,7 +242,7 @@ describe('拾灰者·灰烬（第二轮）', () => {
     expect(text('burn_it_all', up)).toBe('消耗手牌中的所有牌，每消耗一张造成 9 点伤害。');
     const cs = battle('burn_it_all', up); cs.player.hand.push(card('strike', 'a'), card('defend', 'b'));
     const after = play(cs, 'burn_it_all');
-    expect([lost(after), after.player.energy]).toEqual([18, up ? 2 : 1]);
+    expect([lost(after), after.player.ember]).toEqual([18, up ? 2 : 1]);
   });
 
   it('只简化卡面的四张牌：埋灰短刃、灰烬再临、灰中索引、灰烬储备，规则不变', () => {
