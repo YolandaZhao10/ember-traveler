@@ -117,7 +117,7 @@ describe('在旅途地图上移动', () => {
     expect([run.lampOil, run.hp]).toEqual([0, 50 - perStep]);
   });
 
-  it('营火首次到达补满灯油；战斗胜利补灯油，精英补得更多，不超过上限', () => {
+  it('营火首次到达补满灯油；普通战斗和精英胜利都补灯油，不超过上限', () => {
     let run = R.newRun('JOURNEY-OIL');
     run.lampOil = 2;
     const camp = neighbour(run, 'rest');
@@ -189,5 +189,13 @@ describe('在旅途地图上移动', () => {
     const start = legacy.map.startIds[0];
     expect(R.canTravelTo(legacy, start)).toBe(true);
     expect(R.travelTo(legacy, start).lampOil).toBeUndefined();
+  });
+
+  it('灯油上限下调后，读档时多出的灯油按新上限截断', () => {
+    memoryStorage();
+    const run = R.newRun('JOURNEY-OIL-CAP');
+    run.lampOil = LAMP_OIL_MAX + 1;
+    saveRun(run);
+    expect(loadRun()!.lampOil).toBe(LAMP_OIL_MAX);
   });
 });

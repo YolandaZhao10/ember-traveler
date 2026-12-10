@@ -6,11 +6,11 @@ import { CHAPTERS, FLOORS_PER_CHAPTER } from '../data/chapters';
  * 旅途地图：前三章每章一张可以往返的区域图。
  * 地点之间用路相连（next 为双向相邻），走一段路消耗 1 灯油；入口营地在左，首领巢穴在右。
  */
-export const LAMP_OIL_MAX = 7;
+export const LAMP_OIL_MAX = 6;
 /** 灯油耗尽后，每走一段路失去最大生命的比例（向上取整），最多扣到剩 1 点。 */
 export const DARK_STEP_HP_RATIO = 0.05;
 /** 战斗胜利补充的灯油。 */
-export const VICTORY_OIL: Record<'normal' | 'elite', number> = { normal: 1, elite: 2 };
+export const VICTORY_OIL: Record<'normal' | 'elite', number> = { normal: 1, elite: 1 };
 /** 商店每次出售的灯油数量与基础价格（再乘商店折扣）。 */
 export const SHOP_OIL_AMOUNT = 2;
 export const SHOP_OIL_PRICE = 18;

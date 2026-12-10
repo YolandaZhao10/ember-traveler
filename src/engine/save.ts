@@ -3,7 +3,7 @@ import type { RunState } from './types';
 import { CHAPTERS, FLOORS_PER_CHAPTER } from '../data/chapters';
 import { normalizeDifficulty } from '../data/difficulty';
 import { expandLegacyRoutes } from './map';
-import { isJourneyMap } from './journey';
+import { isJourneyMap, LAMP_OIL_MAX } from './journey';
 import { recordJourney } from './history';
 import { ensurePowerInstances } from './powers';
 import { ENEMIES } from '../data/enemies';
@@ -176,6 +176,8 @@ export function loadRun(): RunState | null {
     const run = JSON.parse(raw) as RunState;
     for (const snapshot of [run, run.checkpoint]) {
       if (snapshot) retireCards(snapshot);
+      // 灯油上限下调后，旧档里多出的灯油按新上限截断。
+      if (snapshot?.lampOil !== undefined) snapshot.lampOil = Math.min(LAMP_OIL_MAX, snapshot.lampOil);
       if (!snapshot?.combat) continue;
       for (const entity of [snapshot.combat.player, ...snapshot.combat.enemies]) entity.block = Math.min(BLOCK_MAX, Math.max(0, entity.block));
       const p = snapshot.combat.player;
