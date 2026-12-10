@@ -29,7 +29,7 @@ function fight(cs: CombatState) {
       if (cs.outcome === 'ongoing') cs = startPlayerTurn(cs).state;
     }
     const cards = [cs.player.hand, cs.player.draw, cs.player.discard, cs.player.exhaust].flat();
-    if (new Set(cards.map(c => c.uid)).size !== cards.length || cs.player.energy < 0 || !Number.isFinite(cs.player.hp)) invalid = true;
+    if (new Set(cards.map(c => c.uid)).size !== cards.length || cs.player.ember < 0 || !Number.isFinite(cs.player.hp)) invalid = true;
   }
   return { won: cs.outcome === 'won', stalled: cs.outcome === 'ongoing', invalid, sourcePlays, turns: cs.turn, hp: cs.player.hp };
 }

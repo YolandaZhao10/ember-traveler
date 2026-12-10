@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHAPTERS } from '../data/chapters';
 import {
-  DARK_STEP_HP_RATIO, LAMP_OIL_MAX, SHOP_OIL_AMOUNT, VICTORY_OIL,
+  DARK_STEP_HP_RATIO, ELITE_MIN_DISTANCE, LAMP_OIL_MAX, SHOP_OIL_AMOUNT, VICTORY_OIL,
   generateJourneyMap, isExplored, isJourneyMap, journeyPath, travelCost, validateJourneyMap,
 } from '../engine/journey';
 import { makeRng } from '../engine/rng';
@@ -44,8 +44,14 @@ describe('旅途地图的生成', () => {
     expect(entry.x!).toBeLessThan(boss.x!);
     // 首领门前一定有营火。
     expect(boss.next.some(id => map.nodes[id].type === 'rest')).toBe(true);
-    // 入口旁的第一步都是普通战斗或营火，不会直接撞上精英、商店或问号。
+    // 入口至少两条路；第一步都是普通战斗或营火，不会直接撞上精英、商店或问号。
+    expect(entry.next.length).toBeGreaterThanOrEqual(2);
     for (const id of entry.next) expect(['combat', 'rest']).toContain(map.nodes[id].type);
+    // 精英离入口至少 ELITE_MIN_DISTANCE 段路。
+    const steps: Record<string, number> = { [map.entryId!]: 0 };
+    const queue = [map.entryId!];
+    while (queue.length) { const id = queue.shift()!; for (const n of map.nodes[id].next) if (steps[n] === undefined) { steps[n] = steps[id] + 1; queue.push(n); } }
+    for (const n of Object.values(map.nodes)) if (n.type === 'elite') expect(steps[n.id]).toBeGreaterThanOrEqual(ELITE_MIN_DISTANCE);
     const types = Object.values(map.nodes).map(n => n.type);
     expect(types.filter(t => t === 'elite').length).toBeGreaterThanOrEqual(1);
     expect(types.filter(t => t === 'shop').length).toBeGreaterThanOrEqual(1);

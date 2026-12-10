@@ -14,6 +14,8 @@ export const VICTORY_OIL: Record<'normal' | 'elite', number> = { normal: 1, elit
 /** 商店每次出售的灯油数量与基础价格（再乘商店折扣）。 */
 export const SHOP_OIL_AMOUNT = 2;
 export const SHOP_OIL_PRICE = 18;
+/** 精英与入口的最少路段数。 */
+export const ELITE_MIN_DISTANCE = 4;
 
 const POINTS = 23;
 const VIEW_W = 1000;
@@ -92,7 +94,8 @@ export function generateJourneyMap(rng: RngState, _chapter: ChapterId): GameMap 
     adj = connect(rng, points);
     fromEntry = distances(adj, 0);
     const toBoss = fromEntry[1];
-    if (fromEntry.every(Number.isFinite) && toBoss >= 6 && toBoss <= 10) break;
+    // 入口至少两条路，开局第一步就有得选。
+    if (fromEntry.every(Number.isFinite) && toBoss >= 6 && toBoss <= 10 && adj[0].size >= 2) break;
   }
   const bossDistance = fromEntry[1];
   const fromBoss = distances(adj, 1);
@@ -121,7 +124,8 @@ export function generateJourneyMap(rng: RngState, _chapter: ChapterId): GameMap 
       count--;
     }
   };
-  place('elite', 3, 3);
+  // 精英离入口至少 4 段路，最早也是第 4 个探索的地点。
+  place('elite', 3, ELITE_MIN_DISTANCE);
   place('shop', 2, 2);
   // 入口旁第一步一定是普通战斗；其余地点约四成为问号。
   const rest = shuffle(rng, points.map((_, i) => i).filter(i => free(i) && fromEntry[i] >= 2));

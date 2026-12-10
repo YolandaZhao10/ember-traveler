@@ -39,7 +39,7 @@ function fight(cs: CombatState) {
       inTurn = 0;
     }
     const cards = [cs.player.hand, cs.player.draw, cs.player.discard, cs.player.exhaust].flat();
-    if (new Set(cards.map(c => c.uid)).size !== cards.length || [cs.player.energy, cs.player.hp, cs.player.ember].some(n => n < 0 || !Number.isFinite(n))) { invalid = true; break; }
+    if (new Set(cards.map(c => c.uid)).size !== cards.length || [cs.player.ember, cs.player.hp, cs.player.ember].some(n => n < 0 || !Number.isFinite(n))) { invalid = true; break; }
   }
   return { win: cs.outcome === 'won', stalled: cs.outcome === 'ongoing', invalid, hpLoss: initialHp - cs.player.hp, turns: cs.turn, maxTurnPlays, plays };
 }
