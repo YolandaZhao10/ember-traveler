@@ -18,14 +18,14 @@ describe.each([false, true])('止血护势与余温未散，升级=%s', up => {
     expect(describeCard(cs.player.hand[0], null)).toBe(`获得 ${up ? 8 : 7} 点格挡，回复 ${up ? 3 : 2} 点生命。`);
     const after = playCard(cs, 'staunching_guard', null).state;
     expect(after.player.block).toBe(up ? 8 : 7); expect(after.player.hp).toBe(up ? 43 : 42);
-    expect(after.player.energy).toBe(2); expect(after.player.discard).toEqual(cs.player.hand);
+    expect(after.player.ember).toBe(2); expect(after.player.discard).toEqual(cs.player.hand);
     expect(after.player.exhaust).toHaveLength(0); expect(after.player.cardsPlayedThisTurn).toBe(1);
   });
   it('回响只重放一次、不额外扣费；按实际治疗触发复苏护甲，不会满血空刷', () => {
     const cs = battle('staunching_guard', up); cs.player.hp = 71;
     cs.player.statuses = { echo: 1, recoveryArmor: 2 };
     const after = playCard(cs, 'staunching_guard', null).state;
-    expect(after.player.hp).toBe(72); expect(after.player.energy).toBe(2);
+    expect(after.player.hp).toBe(72); expect(after.player.ember).toBe(2);
     expect(after.player.cardsPlayedThisTurn).toBe(2); expect(after.player.discard).toHaveLength(1);
     expect(after.player.block).toBe((up ? 8 : 7) * 2 + 2);
     expect(after.player.turnFlags.actualHealing).toBe(1);

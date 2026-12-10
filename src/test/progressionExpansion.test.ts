@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { legacyRun } from './legacyRun';
 import { CHAPTER_RELICS } from '../data/chapterRelics';
 import { RELICS, relicPool } from '../data/relics';
 import { generateMap, validateMap } from '../engine/map';
@@ -15,7 +16,8 @@ function storage() {
 }
 function victory(chapter: ChapterId) {
   let run = R.newRun(`CHAPTER-PRIZE-${chapter}`); run.chapter = chapter;
-  run.currentNodeId = Object.values(run.map.nodes).find(n => n.row === 18)!.id;
+  // 站在首领旁的营地上（旅途地图只能沿已探索地点前进）。
+  const door = run.map.nodes[run.map.bossId].next[0]; run.currentNodeId = door; run.visited = [door];
   run = R.travelTo(run, run.map.bossId); run.combat!.outcome = 'won';
   return R.finishCombat(run);
 }
@@ -106,7 +108,7 @@ describe('地图、章节战利品和掉落成长', () => {
     expect(alternative.combat).toBeNull();
   });
   it('v8单线旧地图平滑补齐路线，不重掷牌组/随机流，存档及SL保持新地图', () => {
-    const values = storage(); const run = R.newRun('OLD-SINGLE-ROUTE'); run.version = 8;
+    const values = storage(); const run = legacyRun('OLD-SINGLE-ROUTE'); run.version = 8;
     run.map.nodes = Object.fromEntries(Array.from({ length: 20 }, (_, row) => { const id = row === 19 ? 'boss' : `old-${row}`; return [id, { id, row, col: 3, type: row === 19 ? 'boss' : row === 18 ? 'rest' : row === 3 ? 'elite' : 'combat', next: row === 19 ? [] : [row === 18 ? 'boss' : `old-${row + 1}`] }]; }));
     run.map.startIds = ['old-0']; run.currentNodeId = 'old-0'; run.visited = ['old-0'];
     const { checkpoint: _checkpoint, ...snapshot } = copy(run); run.checkpoint = snapshot;

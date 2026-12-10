@@ -12,6 +12,7 @@ import { CHAPTER_RELICS } from '../data/chapterRelics';
 import { EVENT_RELICS, SHOP_RELICS } from '../data/specialRelics';
 import { createCombat, endPlayerTurn, enemyAct, playCard, startPlayerTurn, type ExhaustChoiceRequest, type PlayChoice, type StepResult } from './combat';
 import { availableNodes, generateMap, validateMap } from './map';
+import { generateJourneyMap, isExplored, isJourneyMap, journeyFloor, journeyPath, LAMP_OIL_MAX, SHOP_OIL_AMOUNT, SHOP_OIL_PRICE, travelCost, usesJourneyMap, VICTORY_OIL } from './journey';
 import { encounterDifficulty, rarityBias } from './difficulty';
 import { ensureEncounterPlan, plannedEncounter } from './encounters';
 import { resolveMystery } from './mystery';
@@ -19,9 +20,9 @@ import { distinctRewardPool } from './cardChoices';
 import { describeCard } from './cards';
 import { STATUSES } from '../data/statuses';
 import { chance, makeRng, nextInt, pick, shuffle, weightedPick, type RngState } from './rng';
-import type { CardDef, CardInstance, CharacterId, CombatEvent, DifficultyLevel, EncounterDef, EventOutcome, Rarity, RelicRarity, RelicJourneyRule, RunDifficulty, RunState, ShopState } from './types';
+import type { CardDef, CardInstance, ChapterId, CharacterId, GameMap, MapNode, CombatEvent, DifficultyLevel, EncounterDef, EventOutcome, Rarity, RelicRarity, RelicJourneyRule, RunDifficulty, RunState, ShopState } from './types';
 
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 
 /** 数据定义新增字段不写入存档；计数沿用已保存的 turnFlags。 */
 export function relicJourneyBonus(run: RunState, trigger: RelicJourneyRule['trigger'], kind: 'heal' | 'gold' | 'maxHp', tier?: RelicJourneyRule['tier']): number {
@@ -98,27 +99,75 @@ export function newRun(seed: string, character: CharacterId = 'traveler', diffic
     uidCounter: 0,
     endMessage: null,
   };
-  let map = generateMap(run.rng.map);
-  let guard = 0;
-  while (!validateMap(map) && guard++ < 20) map = generateMap(run.rng.map);
-  run.map = map;
+  run.map = chapterMap(run.rng.map, 1);
+  if (isJourneyMap(run.map)) run.lampOil = LAMP_OIL_MAX;
   ensureEncounterPlan(run);
   run.deck = ch.starterDeck.map((id) => makeCard(run, id));
   return run;
 }
 
 // ---------- 地图 ----------
+/** 前三章生成旅途区域图，终章仍是固定五站。 */
+export function chapterMap(rng: RngState, chapter: ChapterId): GameMap {
+  const make = () => usesJourneyMap(chapter) ? generateJourneyMap(rng, chapter) : generateMap(rng, chapter);
+  let map = make();
+  let guard = 0;
+  while (!validateMap(map) && guard++ < 20) map = make();
+  return map;
+}
+
 export function canTravelTo(run: RunState, nodeId: string): boolean {
-  return run.screen === 'map' && availableNodes(run.map, run.currentNodeId).includes(nodeId);
+  if (run.screen !== 'map') return false;
+  if (isJourneyMap(run.map)) return !!journeyPath(run, nodeId);
+  return availableNodes(run.map, run.currentNodeId).includes(nodeId);
+}
+
+/** 旅途地图上商店可以回头再进：沿用首次进入时的货架。 */
+function enterShop(run: RunState) {
+  const node = run.currentNodeId ? run.map.nodes[run.currentNodeId] : undefined;
+  // 货架先照常生成，再了结借款：有没有借款，进店看到的货架都一样。
+  run.shop = isJourneyMap(run.map) && node?.shopState ? clone(node.shopState) : generateShop(run);
+  if (run.loan?.outstanding) {
+    run.loan.stage = 'choice';
+    run.screen = 'debt';
+  } else run.screen = 'shop';
+}
+
+/**
+ * 旅途地图：沿最短的已探索路线走到目标，每段路消耗 1 灯油，灯油耗尽改为失去生命（最多扣到 1）。
+ * 首次到达的地点照常触发；回到已探索的地点只是停留，商店可以再次进入。
+ */
+function journeyTravel(input: RunState, nodeId: string): RunState {
+  const path = journeyPath(input, nodeId);
+  if (!path) return input;
+  const run = clone(input);
+  const cost = travelCost(run, path.length);
+  run.lampOil = (run.lampOil ?? 0) - cost.oil;
+  run.hp -= cost.hpLoss;
+  const node = run.map.nodes[nodeId];
+  const explored = isExplored(run, nodeId);
+  run.currentNodeId = nodeId;
+  if (explored) {
+    if (node.type === 'shop' || (node.type === 'event' && node.mysteryType === 'shop')) enterShop(run);
+    return recordCheckpoint(run);
+  }
+  run.floor = journeyFloor(run, node);
+  run.visited.push(nodeId);
+  return enterNode(run, node);
 }
 
 export function travelTo(input: RunState, nodeId: string): RunState {
   if (!canTravelTo(input, nodeId)) return input;
+  if (isJourneyMap(input.map)) return journeyTravel(input, nodeId);
   const run = clone(input);
   const node = run.map.nodes[nodeId];
   run.currentNodeId = nodeId;
   run.visited.push(nodeId);
   run.floor = CHAPTERS[run.chapter].startFloor + node.row;
+  return enterNode(run, node);
+}
+
+function enterNode(run: RunState, node: MapNode): RunState {
   const type = node.type === 'event' ? resolveMystery(run, node) : node.type;
   switch (type) {
     case 'combat':
@@ -134,14 +183,11 @@ export function travelTo(input: RunState, nodeId: string): RunState {
       startEvent(run);
       break;
     case 'shop':
-      // 货架先照常生成，再了结借款：有没有借款，进店看到的货架都一样。
-      run.shop = generateShop(run);
-      if (run.loan?.outstanding) {
-        run.loan.stage = 'choice';
-        run.screen = 'debt';
-      } else run.screen = 'shop';
+      enterShop(run);
       break;
     case 'rest':
+      // 旅途地图：首次点燃营火时补满灯油。
+      if (isJourneyMap(run.map)) run.lampOil = LAMP_OIL_MAX;
       run.rest = { used: false, picking: false };
       run.screen = 'rest';
       break;
@@ -288,7 +334,11 @@ export function finishCombat(input: RunState): RunState {
     return chapterBossReward(run);
   }
   const gold = nextInt(run.rng.reward, ...combatGoldRange(run.floor, cs.tier, run.difficulty.gold)) + (run.relics.includes('coin_purse') ? 5 : 0) + bonusGold;
+  // 旅途地图：胜利补充灯油，直接加上，奖励页只做展示。
+  const oilBefore = run.lampOil ?? 0;
+  if (isJourneyMap(run.map)) run.lampOil = Math.min(LAMP_OIL_MAX, oilBefore + VICTORY_OIL[cs.tier]);
   run.reward = {
+    ...(isJourneyMap(run.map) ? { oil: (run.lampOil ?? 0) - oilBefore } : {}),
     gold,
     goldTaken: false,
     cards: generateCardChoices(run, cs.tier === 'elite' ? 'elite' : 'normal', 3),
@@ -346,7 +396,8 @@ export function enterNextChapter(input: RunState): RunState {
   if (input.screen !== 'chapter' || !next) return input;
   const run = clone(input);
   run.chapter = next;
-  run.map = generateMap(run.rng.map, next);
+  run.map = chapterMap(run.rng.map, next);
+  run.lampOil = isJourneyMap(run.map) ? LAMP_OIL_MAX : undefined;
   run.currentNodeId = null;
   run.visited = [];
   run.floor = CHAPTERS[next].startFloor;
@@ -631,6 +682,21 @@ export function shopRemoveCard(input: RunState, cardUid: string): RunState {
   run.gold += relicJourneyBonus(run, 'remove', 'gold');
   return run;
 }
+/** 旅途地图的商店出售灯油，可以反复购买直到装满。 */
+export function shopOilPrice(run: RunState): number {
+  return Math.round(SHOP_OIL_PRICE * (run.shop?.priceMultiplier ?? priceMul(run)));
+}
+export function canBuyOil(run: RunState): boolean {
+  return run.screen === 'shop' && !!run.shop && isJourneyMap(run.map) && (run.lampOil ?? 0) < LAMP_OIL_MAX && run.gold >= shopOilPrice(run);
+}
+export function shopBuyOil(input: RunState): RunState {
+  if (!canBuyOil(input)) return input;
+  const run = clone(input);
+  run.gold -= shopOilPrice(run);
+  run.lampOil = Math.min(LAMP_OIL_MAX, (run.lampOil ?? 0) + SHOP_OIL_AMOUNT);
+  return run;
+}
+
 // ---------- 商店借款 ----------
 /** 终章商店不放贷；有未了结的借款时不能再借。 */
 export function canBorrow(run: RunState): boolean {
@@ -708,6 +774,8 @@ function settleDebtVictory(run: RunState, selfHpLost: number): RunState {
 export function shopLeave(input: RunState): RunState {
   if (input.screen !== 'shop') return input;
   const run = clone(input);
+  const node = run.currentNodeId ? run.map.nodes[run.currentNodeId] : undefined;
+  if (isJourneyMap(run.map) && node && run.shop) node.shopState = clone(run.shop);
   run.shop = null;
   run.screen = 'map';
   return run;

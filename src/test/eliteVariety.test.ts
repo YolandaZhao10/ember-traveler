@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ENCOUNTERS } from '../data/enemies';
 import { generateMap } from '../engine/map';
 import * as R from '../engine/run';
-import { makeRng, pick } from '../engine/rng';
+import { makeRng } from '../engine/rng';
+import { ensureEncounterPlan } from '../engine/encounters';
+import { botDestination } from './journeyBot';
 import type { ChapterId, RunState } from '../engine/types';
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -88,16 +90,14 @@ describe('精英尽量不重复', () => {
     expect(R.travelTo(run, boss.id).combat!.encounterId).toBe(planned);
   });
 
-  it.each([1, 2, 3] as ChapterId[])('第%s章随机走完整条路线，普通战不出现重复敌组，精英在组数用完前不重复', chapter => {
+  it.each([1, 2, 3] as ChapterId[])('第%s章把旅途地图全部探索一遍，普通战不出现重复敌组，精英在组数用完前不重复', chapter => {
     for (let seed = 0; seed < 60; seed++) {
       let run = R.newRun(`PATH-${chapter}-${seed}`);
-      if (chapter !== 1) { run.chapter = chapter; run.map = generateMap(run.rng.map, chapter); }
+      if (chapter !== 1) { run.chapter = chapter; run.map = R.chapterMap(run.rng.map, chapter); ensureEncounterPlan(run); }
       run.hp = run.maxHp = 9999;
       const rng = makeRng(`PATH-${chapter}-${seed}`, 'walk');
       const fought: string[] = [];
-      let options = run.map.startIds;
-      while (options.length) {
-        const id = pick(rng, options);
+      for (let id = botDestination(run, rng, () => false, 99); id && id !== run.map.bossId; id = botDestination(run, rng, () => false, 99)) {
         const node = run.map.nodes[id];
         if (node.type === 'combat' || node.type === 'elite') {
           const entered = R.travelTo(run, id);
@@ -106,7 +106,6 @@ describe('精英尽量不重复', () => {
         } else {
           run.currentNodeId = id; run.visited = [...run.visited, id];
         }
-        options = node.next;
       }
       expect(fought.length).toBeGreaterThan(2);
       const tierOf = (id: string) => ENCOUNTERS.find(e => e.id === id)!.tier;

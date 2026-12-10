@@ -18,7 +18,7 @@ function battle(id: string, upgraded: boolean, attacks: number, enemies = 1): Co
   cs.player.draw = Array.from({ length: 10 }, (_, i) => card('defend', `draw-${i}`));
   cs.player.attacksPlayedThisTurn = attacks;
   cs.player.cardsPlayedThisTurn = attacks;
-  cs.player.energy = 3;
+  cs.player.ember = 3;
   return cs;
 }
 function play(cs: CombatState, id: string): CombatState {
@@ -40,20 +40,20 @@ describe('旅人连击牌：条件降为「已打出 1 张攻击牌」', () => {
     expect(CARDS.war_drum.upgrade?.effects).toEqual([{ kind: 'status', status: 'comboFlow', amount: 1, target: 'self' }, { kind: 'status', status: 'comboBlock', amount: 8, target: 'self' }]);
   });
 
-  it.each([false, true])('疾刺：首张不给余烬，第二张攻击牌起给 1 点（升级=%s）', up => {
-    expect(text('quick_stab', up)).toBe(`造成 ${up ? 5 : 3} 点伤害，${CONDITION}：获得 1 点余烬。`);
+  it.each([false, true])('疾刺：余烬合并后不再返余烬，改为第二张攻击牌起施加 1 层虚弱（升级=%s）', up => {
+    expect(text('quick_stab', up)).toBe(`造成 ${up ? 5 : 3} 点伤害，${CONDITION}：对目标施加 1 层虚弱。`);
     const first = play(battle('quick_stab', up, 0), 'quick_stab');
-    expect([lost(first), first.player.ember]).toEqual([up ? 5 : 3, 0]);
+    expect([lost(first), first.player.ember, first.enemies[0].statuses.weak ?? 0]).toEqual([up ? 5 : 3, 3, 0]);
     const second = play(battle('quick_stab', up, 1), 'quick_stab');
-    expect([lost(second), second.player.ember]).toEqual([up ? 5 : 3, 1]);
+    expect([lost(second), second.player.ember, second.enemies[0].statuses.weak]).toEqual([up ? 5 : 3, 3, 1]);
   });
 
-  it.each([false, true])('灯火突刺：伤害 7/10，固定 1 点余烬，已出 1 张攻击牌时抽 1 张（升级=%s）', up => {
-    expect(text('lantern_poke', up)).toBe(`造成 ${up ? 10 : 7} 点伤害，获得 1 点余烬，${CONDITION}：抽 1 张牌。`);
+  it.each([false, true])('灯火突刺：伤害 7/10，余烬合并后不再返余烬，已出 1 张攻击牌时抽 1 张（升级=%s）', up => {
+    expect(text('lantern_poke', up)).toBe(`造成 ${up ? 10 : 7} 点伤害，${CONDITION}：抽 1 张牌。`);
     const first = play(battle('lantern_poke', up, 0), 'lantern_poke');
-    expect([lost(first), first.player.ember, first.player.hand.length]).toEqual([up ? 10 : 7, 1, 0]);
+    expect([lost(first), first.player.ember, first.player.hand.length]).toEqual([up ? 10 : 7, 2, 0]);
     const second = play(battle('lantern_poke', up, 1), 'lantern_poke');
-    expect([lost(second), second.player.ember, second.player.hand.length]).toEqual([up ? 10 : 7, 1, 1]);
+    expect([lost(second), second.player.ember, second.player.hand.length]).toEqual([up ? 10 : 7, 2, 1]);
   });
 
   it.each([false, true])('开路横斩：已出 1 张攻击牌时对全体施加易伤（升级=%s）', up => {
@@ -73,7 +73,7 @@ describe('旅人连击牌：条件降为「已打出 1 张攻击牌」', () => {
   });
 
   it.each([false, true])('行军拍：抽牌后固定获得 4 点格挡，已出 1 张攻击牌时再得 1 层蓄能（升级=%s）', up => {
-    expect(text('marching_rhythm', up)).toBe(`抽 ${up ? 3 : 2} 张牌，获得 4 点格挡，${CONDITION}：获得 1 层蓄能。`);
+    expect(text('marching_rhythm', up)).toBe(`抽 ${up ? 3 : 2} 张牌，获得 4 点格挡，${CONDITION}：下回合获得 1 点余烬。`);
     expect(CARDS.marching_rhythm.effects.map(e => e.kind)).toEqual(['draw', 'block', 'conditional']);
     expect(CARDS.marching_rhythm.upgrade?.effects?.map(e => e.kind)).toEqual(['draw', 'block', 'conditional']);
     const first = play(battle('marching_rhythm', up, 0), 'marching_rhythm').player;
@@ -113,12 +113,13 @@ describe('旅人连击牌：条件降为「已打出 1 张攻击牌」', () => {
     expect([second.enemies.map(e => 1000 - e.hp), second.player.statuses.crescendo]).toEqual([[up ? 15 : 12, up ? 15 : 12], up ? 2 : 1]);
   });
 
-  it.each([false, true])('破晓冲锋：已出 1 张攻击牌时获得 2 层蓄能，余烬不受条件影响（升级=%s）', up => {
-    expect(text('dawn_charge', up)).toBe(`对所有敌人造成 ${up ? 16 : 12} 点伤害，获得 ${up ? 4 : 3} 点余烬，${CONDITION}：获得 2 层蓄能。`);
+  it.each([false, true])('破晓冲锋：已出 1 张攻击牌时下回合多 2 点余烬，即时的 1 点余烬不受条件影响（升级=%s）', up => {
+    expect(text('dawn_charge', up)).toBe(`对所有敌人造成 ${up ? 16 : 12} 点伤害，获得 1 点余烬，${CONDITION}：下回合获得 2 点余烬。`);
+    // 开场 3 点余烬，付 2 点费用后再得 1 点。
     const first = play(battle('dawn_charge', up, 0, 2), 'dawn_charge');
-    expect([first.enemies.map(e => 1000 - e.hp), first.player.ember, first.player.statuses.energyNext ?? 0]).toEqual([[up ? 16 : 12, up ? 16 : 12], up ? 4 : 3, 0]);
+    expect([first.enemies.map(e => 1000 - e.hp), first.player.ember, first.player.statuses.energyNext ?? 0]).toEqual([[up ? 16 : 12, up ? 16 : 12], 2, 0]);
     const second = play(battle('dawn_charge', up, 1, 2), 'dawn_charge');
-    expect([second.enemies.map(e => 1000 - e.hp), second.player.ember, second.player.statuses.energyNext]).toEqual([[up ? 16 : 12, up ? 16 : 12], up ? 4 : 3, 2]);
+    expect([second.enemies.map(e => 1000 - e.hp), second.player.ember, second.player.statuses.energyNext]).toEqual([[up ? 16 : 12, up ? 16 : 12], 2, 2]);
   });
 
   it('没动的牌保持原条件：节奏、环刃仍要求已打出 2 张攻击牌', () => {
@@ -161,7 +162,7 @@ describe('旅人壁垒牌：只加输出，不动叠甲', () => {
     expect(CARDS.shield_shatter.cost).toBe(2);
     expect(CARDS.shield_shatter.upgrade?.cost).toBeUndefined();
     const after = play(guard('shield_shatter', up, 15, 2), 'shield_shatter');
-    expect([after.enemies.map(e => 1000 - e.hp), after.player.block, after.player.energy]).toEqual([up ? [45, 45] : [30, 30], 0, 1]);
+    expect([after.enemies.map(e => 1000 - e.hp), after.player.block, after.player.ember]).toEqual([up ? [45, 45] : [30, 30], 0, 1]);
   });
 
   it('没动的壁垒牌保持原样：架盾、漫长守望', () => {
@@ -180,9 +181,9 @@ describe('旅人新牌：引灯连斩', () => {
 
   it.each([false, true])('消耗 4 点余烬，造成 3/4 点伤害 × 3，抽 1 张牌，进入弃牌堆（升级=%s）', up => {
     expect(text('lantern_flurry', up)).toBe(`消耗 4 点余烬，造成 ${up ? 4 : 3} 点伤害 × 3，抽 1 张牌。需要 4 点余烬。`);
-    const cs = battle('lantern_flurry', up, 0); cs.player.ember = 5; cs.player.energy = 0;
+    const cs = battle('lantern_flurry', up, 0); cs.player.ember = 5;
     const after = play(cs, 'lantern_flurry');
-    expect([lost(after), after.player.ember, after.player.energy, after.player.attacksPlayedThisTurn]).toEqual([up ? 12 : 9, 1, 0, 1]);
+    expect([lost(after), after.player.ember, after.player.attacksPlayedThisTurn]).toEqual([up ? 12 : 9, 1, 1]);
     expect(after.player.hand.map(c => c.defId)).toEqual(['defend']);
     expect(after.player.discard.map(c => c.defId)).toEqual(['lantern_flurry']);
     expect(after.player.exhaust).toEqual([]);
@@ -265,8 +266,8 @@ describe('不息步伐移除与旧存档', () => {
     expect(JSON.stringify(loaded.rng)).toBe(rng);
     // 换成的急速可以正常打出：获得 1 点能量、抽牌并消耗。
     const cs = loaded.combat!; cs.player.hand = cs.player.hand.filter(c => c.uid === 'hand-old'); cs.player.draw = [card('defend', 'd1'), card('defend', 'd2')];
-    const energy = cs.player.energy, after = playCard(cs, 'hand-old', null).state;
-    expect([after.player.energy, after.player.hand.length, after.player.exhaust.some(c => c.uid === 'hand-old')]).toEqual([energy + 1, 1, true]);
+    const energy = cs.player.ember, after = playCard(cs, 'hand-old', null).state;
+    expect([after.player.ember, after.player.hand.length, after.player.exhaust.some(c => c.uid === 'hand-old')]).toEqual([energy + 1, 1, true]);
   });
 });
 

@@ -24,9 +24,9 @@ function enter(run: RunState, type: 'shop' | 'rest') {
 }
 
 describe('问号遗物的收益上限和独立用途', () => {
-  it('许愿余烬的治疗总量为10且四回合后耗尽，开场余烬不超过3', () => {
+  it('许愿余烬的治疗总量为10且四回合后耗尽，开场额外余烬不超过 2', () => {
     let cs = battle(['wishing_cinder']);
-    expect(cs.player.ember).toBeLessThanOrEqual(3);
+    expect(cs.player.ember).toBeLessThanOrEqual(3 + 2);
     const initialHp = cs.player.hp;
     for (let turn = 0; turn < 4; turn++) cs = next(cs);
     expect(cs.player.hp - initialHp).toBe(10);
@@ -50,28 +50,28 @@ describe('问号遗物的收益上限和独立用途', () => {
     expect(cs.player.block).toBe(0);
   });
 
-  it('遗失的一刻只在第二回合提供一份额外能量和抽牌，不形成永久加能', () => {
+  it('遗失的一刻只在第二回合提供一份额外余烬和抽牌，不形成永久加成', () => {
     let cs = battle(['lost_hour']);
-    expect(cs.player.energy).toBe(3);
+    expect(cs.player.ember).toBe(3);
     cs = next(cs);
-    expect(cs.player.energy).toBe(4);
+    expect(cs.player.ember).toBe(7); // 3 + 添火 3 + 1
     expect(cs.player.hand).toHaveLength(6);
     cs = next(cs);
-    expect(cs.player.energy).toBe(3);
+    expect(cs.player.ember).toBe(10); // 只有添火 3
     expect(cs.player.hand).toHaveLength(5);
   });
 
-  it('无字残页三技能只为下一回合蓄能，本回合不会返能接回收循环', () => {
+  it('无字残页三技能只为下一回合蓄能，本回合不会返余烬接回收循环', () => {
     let cs = battle(['unwritten_page'], ['defend', 'defend', 'defend']);
     for (let i = 0; i < 3; i++) cs = use(cs, 'defend');
-    expect(cs.player.energy).toBe(0);
+    expect(cs.player.ember).toBe(0);
     expect(cs.player.statuses.energyNext).toBe(1);
     expect(cs.player.hand).toHaveLength(1);
     cs = next(cs);
-    expect(cs.player.energy).toBe(4);
+    expect(cs.player.ember).toBe(4);
     expect(cs.player.statuses.energyNext ?? 0).toBe(0);
     cs = next(cs);
-    expect(cs.player.energy).toBe(3);
+    expect(cs.player.ember).toBe(7);
   });
 
   it('琥珀泪的最大生命与第三回合应急回血不同于即时生命包', () => {

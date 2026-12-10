@@ -11,7 +11,7 @@ function battle() {
  const cs = createCombat('sustain', ['tomb_puppet','tomb_puppet'], 'normal', [], 20, 200, [], makeRng('sustain','c'), 100, 'oathbound').state;
  cs.enemies.forEach(e=>{e.hp=e.maxHp=10000;e.statuses={};e.block=0;});
  cs.player.draw=Array.from({length:30},(_,i)=>card('defend',false,`draw-${i}`));
- cs.player.energy=20;return cs;
+ cs.player.ember=20;return cs;
 }
 function use(cs: CombatState,id:string,up=false,target: string|null='e0',replay?:string) {
  cs.player.hand.push(card(id,up,`${id}-${cs.player.cardsPlayedThisTurn}`));
@@ -21,14 +21,15 @@ const next = (cs:CombatState) => startPlayerTurn(endPlayerTurn(cs).state).state;
 
 describe('重放的资源与实体边界',()=>{
  it.each([false,true])('余烬只够一次治疗时回响跳过额外收益（升级=%s）',up=>{
-  let cs=battle();cs.player.statuses.echo=1;cs.player.ember=4;
+  // 1 点费用 + 4 点余烬只够结算一次。
+  let cs=battle();cs.player.statuses.echo=1;cs.player.ember=5;
   cs=use(cs,'cinder_mend',up,null);
   expect(cs.player.hp).toBe(20+15);expect(cs.player.ember).toBe(0);
   expect(cs.player.cardsPlayedThisTurn).toBe(1);expect(cs.player.exhaust).toHaveLength(1);
   expect(cs.player.statuses.echo??0).toBe(0);
  });
  it('充足余烬允许有限的双次治疗，费用和出牌次数准确',()=>{
-  let cs=battle();cs.player.statuses.echo=1;cs.player.ember=8;
+  let cs=battle();cs.player.statuses.echo=1;cs.player.ember=9;
   cs=use(cs,'cinder_mend',true,null);expect(cs.player.hp).toBe(50);expect(cs.player.ember).toBe(0);expect(cs.player.cardsPlayedThisTurn).toBe(2);
  });
  it('镜像额外攻击也不能透支固定余烬费用',()=>{
@@ -56,21 +57,22 @@ describe('重放的资源与实体边界',()=>{
   let cs=battle();cs.player.hand=[card('oath_reenactment',true)];cs.player.discard=[card('oath_reenactment',true,'other')];
   expect(playCard(cs,'oath_reenactment',null,'other').state).toBe(cs);
   // 重拨余火升级后消耗 3 点余烬，把牌放进抽牌堆再抽 2 张；抽牌堆只有它时必然抽到。余烬疗愈 1 费。
-  cs=battle();cs.player.draw=[];cs.player.discard=[];cs.player.exhaust=[card('cinder_mend',true)];cs.player.ember=7;cs.player.energy=2;
-  cs=use(cs,'rekindle_coals',true,null);expect(cs.player.energy).toBe(1);expect(cs.player.ember).toBe(4);
+  cs=battle();cs.player.draw=[];cs.player.discard=[];cs.player.exhaust=[card('cinder_mend',true)];cs.player.ember=9;
+  cs=use(cs,'rekindle_coals',true,null);expect(cs.player.ember).toBe(5);
   cs=playCard(cs,'cinder_mend',null).state;expect(cs.player.hp).toBe(35);expect(cs.player.ember).toBe(0);
   cs.player.hand.push(card('rekindle_coals',true));expect(playCard(cs,'rekindle_coals',null).state).toBe(cs);
  });
 });
 
 describe.each([false,true])('能力用途与有限资源联动（升级=%s）',up=>{
- it('血色守望失血起甲，血色盟约累计失血换能量与治疗，回血再起甲',()=>{
+ it('血色守望失血起甲，血色盟约累计失血换余烬与治疗，回血再起甲',()=>{
   let cs=use(use(use(battle(),'blood_watch',up),'crimson_covenant',up),'crimson_mail',up);cs.player.block=0;
-  const energy=cs.player.energy;
+  const energy=cs.player.ember;
   cs=use(cs,'ember_pulse');expect(cs.player.hp).toBe(18);expect(cs.player.block).toBe(up?9:6);
-  cs=use(cs,'ember_pulse');expect(cs.player.hp).toBe(16+(up?3:2));expect(cs.player.energy).toBe(energy+1);
+  // 两张烬血脉动各给 1 点余烬，盟约再给 1 点。
+  cs=use(cs,'ember_pulse');expect(cs.player.hp).toBe(16+(up?3:2));expect(cs.player.ember).toBe(energy+3);
   expect(cs.player.block).toBe((up?9:6)*2+(up?3:2)*2);
-  cs=use(cs,'ember_pulse');cs=use(cs,'ember_pulse');expect(cs.player.energy).toBe(energy+1);
+  cs=use(cs,'ember_pulse');cs=use(cs,'ember_pulse');expect(cs.player.ember).toBe(energy+5);
   expect(cs.player.hp).toBe(12+(up?3:2));
  });
  it('血色守望受到敌人攻击失血也起甲，但完全格挡不触发',()=>{
@@ -90,7 +92,7 @@ describe.each([false,true])('能力用途与有限资源联动（升级=%s）',u
  });
  it('铁血需要临时力量与两次攻击；等待回合不会自动叠力量',()=>{
   let cs=use(battle(),'iron_blooded',up);cs=next(cs);expect(cs.player.statuses.strength??0).toBe(0);
-  cs.player.energy=20;cs=use(cs,'frenzy');cs=use(cs,'strike');cs=use(cs,'strike');
+  cs.player.ember=20;cs=use(cs,'frenzy');cs=use(cs,'strike');cs=use(cs,'strike');
   expect(cs.player.statuses.strengthDown).toBe(up?1:2);cs=endPlayerTurn(cs).state;expect(cs.player.statuses.strength).toBe(up?3:2);
  });
  it('战意化身仅临时力量起甲，永久力量不生效，每回合封顶',()=>{
@@ -102,8 +104,8 @@ describe.each([false,true])('能力用途与有限资源联动（升级=%s）',u
   cs=use(cs,'defend');expect(cs.player.block).toBe(5+(up?12:8));expect(cs.player.turnFlags.vanguardPairs).toBe(1);
   cs=use(cs,'strike');cs=use(cs,'defend');cs=use(cs,'strike');cs=use(cs,'defend');expect(cs.player.turnFlags.vanguardPairs).toBe(2);
  });
- it('漫长守望必须留下能量，耗尽能量则没有未来收益',()=>{
-  let cs=use(battle(),'long_road',up);cs.player.energy=0;cs=endPlayerTurn(cs).state;expect(cs.player.block).toBe(0);expect(cs.player.statuses.drawNext??0).toBe(0);
+ it('漫长守望必须留下至少 2 点余烬，耗尽余烬则没有未来收益',()=>{
+  let cs=use(battle(),'long_road',up);cs.player.ember=0;cs=endPlayerTurn(cs).state;expect(cs.player.block).toBe(0);expect(cs.player.statuses.drawNext??0).toBe(0);
   cs=next(battle());cs=use(cs,'long_road',up);cs=endPlayerTurn(cs).state;expect(cs.player.block).toBe(up?11:8);expect(cs.player.statuses.drawNext).toBe(2);
  });
  it('火星冠冕需要实际花余烬，不息炉膛要求单次至少3，不能凭等待获利',()=>{
@@ -114,7 +116,7 @@ describe.each([false,true])('能力用途与有限资源联动（升级=%s）',u
  });
  it('灰烬储备仅第二次消耗回收一次，不能每次消耗取回自己',()=>{
   let cs=use(battle(),'ash_reserve',up);expect(cs.player.block).toBe(up?12:8);cs.player.block=0;cs=use(cs,'ration_bite');expect(cs.player.hand.some(c=>c.defId==='ration_bite')).toBe(false);
-  cs=use(cs,'cinder_mend'); // 余烬不足：不会执行，不应计数。
+  cs.player.ember=0;cs=use(cs,'cinder_mend'); // 余烬不足：不会执行，不应计数。
   expect(cs.player.turnFlags.ashRecall).toBe(1);
   cs=use(cs,'ration_bite');expect(cs.player.block).toBe(up?12:8);expect(cs.player.hand.filter(c=>c.defId==='ration_bite')).toHaveLength(1);
   cs=use(cs,'ration_bite');expect(cs.player.block).toBe(up?12:8);
@@ -133,13 +135,13 @@ describe.each([false,true])('能力用途与有限资源联动（升级=%s）',u
   cs.player.hand=[{...card('charged_blade'),bonus:2}];cs=playCard(cs,'charged_blade','e0').state;
   expect(cs.player.statuses.echo).toBe(1);expect(cs.player.attacksPlayedThisTurn).toBe(1);
   cs=use(cs,'defend');expect(cs.player.turnFlags.repriseStudy).toBe(1);
-  cs.player.statuses.echo=1;const energy=cs.player.energy;cs=use(cs,'defend');expect(cs.player.energy).toBe(energy);expect(cs.player.turnFlags.repriseStudy).toBe(2);
+  cs.player.statuses.echo=1;const energy=cs.player.ember;cs=use(cs,'defend');expect(cs.player.ember).toBe(energy);expect(cs.player.turnFlags.repriseStudy).toBe(2);
  });
  it('星界庇护用掉真实蓄力换防御；篝火避难所持续消耗燃料',()=>{
   let cs=use(battle(),'astral_shelter',up);cs.player.hand=[{...card('charged_blade'),bonus:2}];cs=endPlayerTurn(cs).state;
   expect(cs.player.block).toBe(up?9:6);expect(cs.player.statuses.thorns).toBe(1);expect(cs.player.hand[0].bonus).toBe(2);
   cs=use(battle(),'bonfire_shelter',up);cs.player.ember=5;cs=endPlayerTurn(cs).state;expect(cs.player.ember).toBe(2);expect(cs.player.block).toBe(18);
-  cs=next(cs);expect(cs.player.ember).toBe(2);expect(cs.player.block).toBe(0);
+  cs=next(cs);expect(cs.player.ember).toBe(2+3);expect(cs.player.block).toBe(0);
  });
 });
 
@@ -153,14 +155,15 @@ it('持续能力不能通过附赠效果或换触发时点覆盖另一张能力�
  expect(describeCard(card('crimson_covenant'),null)).not.toBe(describeCard(card('blood_watch'),null));
 });
 
-it('多张盟约叠加也不能把同一笔卖血变成净治疗，能量每回合仍只返一次',()=>{
+it('多张盟约叠加也不能把同一笔卖血变成净治疗，盟约的余烬每回合仍只返一次',()=>{
  let cs=battle();cs.player.statuses.bloodOath=30;
- const hp=cs.player.hp,energy=cs.player.energy;
+ const hp=cs.player.hp,ember=cs.player.ember;
  for(let i=0;i<6;i++)cs=use(cs,'ember_pulse');
- expect(cs.player.hp).toBe(hp-8);expect(cs.player.energy).toBe(energy+1);
+ // 六张烬血脉动各给 1 点，盟约只多给 1 点。
+ expect(cs.player.hp).toBe(hp-8);expect(cs.player.ember).toBe(ember+6+1);
 });
-it.each([['coal_credit',true],['ember_sift',false]] as const)('%s普通转换牌无余烬不能打出，回响不能透支，打后消耗=%s',(id,exhausts)=>{
- let cs=battle();cs.player.hand=[card(id)];expect(playCard(cs,id,null).state).toBe(cs);
+it.each([['ember_sift',false]] as const)('%s普通转换牌无余烬不能打出，回响不能透支，打后消耗=%s',(id,exhausts)=>{
+ let cs=battle();cs.player.ember=0;cs.player.hand=[card(id)];expect(playCard(cs,id,null).state).toBe(cs);
  cs.player.statuses.echo=1;cs.player.ember=2;
  cs=playCard(cs,id,null).state;expect(cs.player.ember).toBe(0);expect(cs.player.cardsPlayedThisTurn).toBe(1);
  expect(cs.player.exhaust.some(c=>c.defId===id)).toBe(exhausts);expect(cs.player.discard.some(c=>c.defId===id)).toBe(!exhausts);

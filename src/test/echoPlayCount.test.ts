@@ -21,7 +21,7 @@ describe('回响逐次计入出牌次数', () => {
     expect(cs.player.cardsPlayedThisTurn).toBe(2);
     expect(cs.player.attacksPlayedThisTurn).toBe(id === 'strike' ? 2 : 0);
     expect(cs.player.skillsPlayedThisTurn).toBe(id === 'defend' ? 2 : 0);
-    expect(cs.player.energy).toBe(2); expect(cs.player.discard.map(c => c.uid)).toEqual(['played']);
+    expect(cs.player.ember).toBe(2); expect(cs.player.discard.map(c => c.uid)).toEqual(['played']);
     expect(events.filter(e => e.type === 'cardPlayed')).toHaveLength(2);
     expect(cs.player.statuses.echo ?? 0).toBe(0);
   });
@@ -42,14 +42,14 @@ describe('回响逐次计入出牌次数', () => {
     next.player.statuses.echo = 1; next.player.statuses.comboFlow = 1;
     next.player.hand.push({ uid: 'again', defId: 'strike', upgraded: false });
     next = playCard(next, 'again', 'e0').state;
-    expect(next.player.attacksPlayedThisTurn).toBe(4); expect(next.player.energy).toBe(3); // 第二次付1，第三攻返2，仅一次。
+    expect(next.player.attacksPlayedThisTurn).toBe(4); expect(next.player.ember).toBe(3); // 第二次付1，第三攻返2，仅一次。
   });
 
   it('第N张牌的遗物在重放中结算，不会漏掉被跨过的门槛', () => {
     const cs = setup('defend'); cs.relics = ['clocktower_gear'];
     cs.player.cardsPlayedThisTurn = 3; cs.player.turnFlags['relic:cardPlayed'] = 3;
     const next = playCard(cs, 'played', null).state;
-    expect(next.player.cardsPlayedThisTurn).toBe(5); expect(next.player.energy).toBe(3);
+    expect(next.player.cardsPlayedThisTurn).toBe(5); expect(next.player.ember).toBe(3);
     expect(next.player.block).toBe(16); expect(next.player.hand).toHaveLength(1);
   });
 
@@ -66,7 +66,7 @@ describe('回响逐次计入出牌次数', () => {
     cs.player.powerInstances = [{ status: 'mirror', amount: 1, progress: 0 }, { status: 'mirror', amount: 1, progress: 0 }];
     const next = playCard(cs, 'played', 'e0').state;
     expect(next.player.cardsPlayedThisTurn).toBe(4); expect(next.player.attacksPlayedThisTurn).toBe(4);
-    expect(next.player.energy).toBe(2); expect(next.enemies[0].hp).toBe(9976);
+    expect(next.player.ember).toBe(2); expect(next.enemies[0].hp).toBe(9976);
     const generated = setup('echo_card'); generated.player.statuses.echo = 0;
     const result = playCard(generated, 'played', null).state;
     expect(result.player.cardsPlayedThisTurn).toBe(1); expect(result.player.statuses.echo).toBeGreaterThan(0);

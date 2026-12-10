@@ -7,7 +7,7 @@ import { clearSave, loadRun, loadSettings, saveRun, saveSettings, visualPreferen
 import type { CardInstance, CharacterId, CombatEvent, RunDifficulty, RunState, StatusId } from '../engine/types';
 import { setSoundEnabled, sfx } from './sound';
 import { STATUSES } from '../data/statuses';
-import { canPlayCard, needsDiscardReplay, type ExhaustChoiceRequest, type PlayChoice } from '../engine/combat';
+import { canIgniteCard, canPlayCard, needsDiscardReplay, type ExhaustChoiceRequest, type PlayChoice } from '../engine/combat';
 import { cardTransferChoices, cardTransferEffect } from '../engine/cardTransfer';
 import { viewCard } from '../engine/cards';
 import { impactCues, type ImpactItem } from './combatFx';
@@ -51,6 +51,8 @@ export interface UIState {
   hasSave: boolean;
   busy: boolean;
   selectedCard: string | null;
+  /** 点燃开关：打开后下一张可点燃的牌以点燃方式打出，打出后自动关闭。 */
+  igniteArmed: boolean;
   fx: FxItem[];
   impacts: ImpactItem[];
   cardExits: CardExitItem[];
@@ -69,6 +71,7 @@ let state: UIState = {
   hasSave: false,
   busy: false,
   selectedCard: null,
+  igniteArmed: false,
   fx: [],
   impacts: [],
   cardExits: [],
@@ -249,9 +252,13 @@ export function travel(nodeId: string) {
   if (!state.run || state.busy) return;
   if (!R.canTravelTo(state.run, nodeId)) return;
   sfx('click');
+  const before = state.run;
   const next = R.travelTo(state.run, nodeId);
   set({ impacts: [], cardExits: [], fx: [] });
   setRun(next);
+  const darkLoss = before.hp - next.hp;
+  if (darkLoss > 0) toast(`灯油耗尽，在黑暗中摸索：失去 ${darkLoss} 点生命`);
+  else if (next.map.kind === 'journey' && next.lampOil === 0 && (before.lampOil ?? 0) > 0) toast('灯油用完了，之后走路会失去生命');
   if (next.combat) banner(next.combat.tier === 'boss' ? '首领战' : next.combat.tier === 'elite' ? '精英战' : '遭遇战');
 }
 
@@ -362,18 +369,32 @@ export function selectCard(uid: string | null) {
   if (uid) sfx('click');
 }
 
-export async function playSelected(targetId: string | null, choice?: string | PlayChoice) {
-  const replayUid = typeof choice === 'string' ? choice : choice?.replayUid;
+/** 点燃开关只对攻击和技能生效；能力牌照常打出。 */
+export function igniting(card: CardInstance): boolean {
+  return state.igniteArmed && canIgniteCard(card);
+}
+
+export function toggleIgnite(on?: boolean) {
+  const next = on ?? !state.igniteArmed;
+  if (next === state.igniteArmed) return;
+  set({ igniteArmed: next });
+  if (next) sfx('ember');
+}
+
+export async function playSelected(targetId: string | null, input?: string | PlayChoice) {
+  const replayUid = typeof input === 'string' ? input : input?.replayUid;
   const uid = state.selectedCard;
   const run = state.run;
   if (!uid || !run || !run.combat || state.busy) return;
   const card = run.combat.player.hand.find((c) => c.uid === uid);
   if (!card) return;
+  const ignite = igniting(card);
+  const choice: PlayChoice | undefined = ignite ? { ...(typeof input === 'string' ? { replayUid: input } : input ?? {}), ignite } : typeof input === 'string' ? { replayUid: input } : input;
   // 可选的牌堆选牌在没有任何候选时直接打出，不弹选牌窗口。
   const transfer = cardTransferEffect(card);
   const picksPile = needsDiscardReplay(card) || (!!transfer && !(transfer.optional && !cardTransferChoices(run.combat, card).length));
   if (picksPile && !replayUid) {
-    const check = canPlayCard(run.combat, card);
+    const check = canPlayCard(run.combat, card, ignite);
     if (!check.ok) { toast(check.reason ?? '无法打出'); return; }
     openOverlay({ kind: needsDiscardReplay(card) ? 'replay' : 'cardTransfer', cardUid: uid });
     return;
@@ -390,7 +411,7 @@ export async function playSelected(targetId: string | null, choice?: string | Pl
   }
   const replay = needsDiscardReplay(card) ? run.combat.player.discard.find(c => c.uid === replayUid) : undefined;
   const attacks = viewCard(card).type === 'attack' || (replay && viewCard(replay).type === 'attack');
-  set({ busy: true, overlay: null, selectedCard: null, playing: uid, attacking: attacks ? 'player' : null, impacts: [] });
+  set({ busy: true, overlay: null, selectedCard: null, igniteArmed: ignite ? false : state.igniteArmed, playing: uid, attacking: attacks ? 'player' : null, impacts: [] });
   // 先保存结算结果，前摇期间刷新也不会回滚出牌或重复结算。
   pendingRun = res.run;
   persist(res.run);
@@ -427,7 +448,7 @@ async function afterStep() {
 export async function endTurn() {
   const run = state.run;
   if (!run || !run.combat || state.busy || run.combat.phase !== 'player') return;
-  set({ busy: true, selectedCard: null });
+  set({ busy: true, selectedCard: null, igniteArmed: false });
   sfx('click');
   const res = R.combatEndTurn(run);
   setRun(res.run);
@@ -515,6 +536,15 @@ export function shopBuyRelic(i: number) {
   if (!state.run) return;
   const next = R.shopBuyRelic(state.run, i);
   if (next === state.run) toast('金币不足');
+  else {
+    sfx('gold');
+    setRun(next);
+  }
+}
+export function shopBuyOil() {
+  if (!state.run) return;
+  const next = R.shopBuyOil(state.run);
+  if (next === state.run) toast('金币不足或灯油已满');
   else {
     sfx('gold');
     setRun(next);

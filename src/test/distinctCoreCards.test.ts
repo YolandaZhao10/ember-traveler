@@ -17,9 +17,9 @@ function battle(id: string, up = false) {
 describe('基础与通用卡牌的不同用途', () => {
   it.each([false, true])('灰烬步需要已有格挡才能补充余烬（升级=%s）', up => {
     for (const block of [0, 5]) {
-      const cs = battle('ash_step', up); cs.player.block = block;
+      const cs = battle('ash_step', up); cs.player.block = block; cs.player.ember = 0;
       const result = playCard(cs, 'ash_step', null).state;
-      expect(result.player.ember).toBe(block ? 2 : 0);
+      expect(result.player.ember).toBe(block ? 1 : 0);
       expect(result.player.hand).toHaveLength(up ? 2 : 1);
       expect(result.player.exhaust.map(c => c.defId)).toContain('ash_step');
     }
@@ -40,7 +40,7 @@ describe('基础与通用卡牌的不同用途', () => {
     const result = playCard(cs, 'ash_return', null).state;
     expect(result.player.hand.map(c => c.defId)).toEqual(up ? ['demon_heart', 'heavy_blow'] : ['demon_heart']);
     expect(result.player.exhaust.map(c => c.defId)).toEqual(up ? ['strike', 'stone_throw'] : ['strike', 'stone_throw', 'heavy_blow']);
-    expect(result.player.energy).toBe(2);
+    expect(result.player.ember).toBe(2);
     expect(describeCard(card('ash_return', up), null)).toContain(`从消耗区取回 ${up ? 2 : 1} 张费用最高的牌`);
   });
   it.each([false, true])('尘归尘只消耗诅咒，无诅咒时也不误伤有用牌（升级=%s）', up => {
@@ -79,15 +79,16 @@ describe('基础与通用卡牌的不同用途', () => {
     expect(result.player.block).toBe(0);
   });
   it.each([false, true])('重拨余火消耗 2/3 点余烬，把消耗区随机 1 张牌放入抽牌堆，再抽 1/2 张；资源不足不可打出（升级=%s）', up => {
+    // 1 费另付，付完费用后还要有 2/3 点余烬：总共需要 3/4 点。
     const cs = battle('rekindle_coals', up); cs.player.exhaust = [card('tinder_bundle')];
-    expect(playCard(cs, 'rekindle_coals', null).state).toEqual(cs);
     cs.player.ember = 2;
-    if (up) expect(playCard(cs, 'rekindle_coals', null).state).toEqual(cs);
+    expect(playCard(cs, 'rekindle_coals', null).state).toEqual(cs);
     cs.player.ember = 3;
+    if (up) expect(playCard(cs, 'rekindle_coals', null).state).toEqual(cs);
+    cs.player.ember = up ? 4 : 3;
     const drawBefore = cs.player.draw.length, handBefore = cs.player.hand.length - 1;
     const result = playCard(cs, 'rekindle_coals', null).state;
-    expect(result.player.ember).toBe(up ? 0 : 1);
-    expect(result.player.energy).toBe(2);
+    expect(result.player.ember).toBe(0);
     // 取回的牌进抽牌堆（随机位置），不直接进手牌；随后的抽牌可能刚好抽到它。
     expect([...result.player.hand, ...result.player.draw].filter(c => c.defId === 'tinder_bundle')).toHaveLength(1);
     expect(result.player.hand).toHaveLength(handBefore + (up ? 2 : 1));
@@ -97,11 +98,11 @@ describe('基础与通用卡牌的不同用途', () => {
   it.each([false, true])('篝火避难所每回合支付余烬维持防御（升级=%s）', up => {
     const cs = battle('bonfire_shelter', up); cs.player.ember = 5;
     const result = playCard(cs, 'bonfire_shelter', null).state;
-    // 2 费，升级后 1 费；格挡固定 18。
-    expect(result.player.ember).toBe(5); expect(result.player.energy).toBe(up ? 2 : 1);
+    // 2 费，升级后 1 费；格挡固定 18；回合结束时再付 3 点。
+    expect(result.player.ember).toBe(up ? 4 : 3);
     expect(result.player.block).toBe(0); expect(result.player.statuses.emberBastion).toBe(18);
     const ended = endPlayerTurn(result).state;
-    expect(ended.player.block).toBe(18); expect(ended.player.ember).toBe(2);
+    expect(ended.player.block).toBe(18); expect(ended.player.ember).toBe(up ? 1 : 0);
     expect(ended.player.hp).toBe(30); expect(result.player.discard).toHaveLength(0);
   });
 });

@@ -18,7 +18,7 @@ function steal(input: CombatState, index = 0): CombatState {
 function kill(input: CombatState, index = 0) {
   const cs = input.phase === 'player' ? copy(input) : startPlayerTurn(input).state;
   cs.player.hand = [{ uid: 'finish-thief', defId: 'strike', upgraded: false }];
-  cs.player.energy = 3;
+  cs.player.ember = 3;
   cs.enemies[index].hp = 1;
   cs.enemies[index].block = 0;
   return playCard(cs, 'finish-thief', cs.enemies[index].id);

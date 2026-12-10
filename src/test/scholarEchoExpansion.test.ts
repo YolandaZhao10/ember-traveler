@@ -19,7 +19,7 @@ describe.each([false, true])('学者新增回响牌，升级=%s', up => {
     expect(cs.player.statuses.echo).toBe(1); expect(cs.player.cardsPlayedThisTurn).toBe(1);
     expect(cs.player.exhaust.map(c => c.uid)).toEqual(['echo_primer']);
     const hp = cs.enemies[0].hp; cs = playCard(cs, 'strike', 'e0').state;
-    expect(hp - cs.enemies[0].hp).toBe(12); expect(cs.player.energy).toBe(1);
+    expect(hp - cs.enemies[0].hp).toBe(12); expect(cs.player.ember).toBe(1);
     expect(cs.player.statuses.echo ?? 0).toBe(0); expect(cs.player.cardsPlayedThisTurn).toBe(3);
   });
   it('已有回响时引声刺只重放一次，保存新回响并只消耗一个实体', () => {
@@ -27,7 +27,7 @@ describe.each([false, true])('学者新增回响牌，升级=%s', up => {
     const after = playCard(cs, 'echo_primer', 'e0').state;
     expect(after.enemies[0].hp).toBe(1000 - (up ? 18 : 12));
     expect(after.player.statuses.echo).toBe(2); expect(after.player.cardsPlayedThisTurn).toBe(2);
-    expect(after.player.energy).toBe(2); expect(after.player.exhaust).toHaveLength(1);
+    expect(after.player.ember).toBe(2); expect(after.player.exhaust).toHaveLength(1);
   });
   it('回声归页只选弃牌攻击或技能，取消/失效选择不扣费，回响仅置顶同一实体一次', () => {
     const cs = battle('echo_recall', up); cs.player.statuses.echo = 1;
@@ -37,7 +37,7 @@ describe.each([false, true])('学者新增回响牌，升级=%s', up => {
     expect(after.player.draw.map(c => c.uid)).toEqual(['old-top', 'chosen']);
     expect(after.player.discard.map(c => c.uid)).toEqual(['mirror', 'doubt']);
     expect(after.player.statuses.echo).toBe(up ? 4 : 2);
-    expect(after.player.energy).toBe(2); expect(after.player.cardsPlayedThisTurn).toBe(2);
+    expect(after.player.ember).toBe(2); expect(after.player.cardsPlayedThisTurn).toBe(2);
     expect(after.player.exhaust.map(c => c.uid)).toEqual(['echo_recall']);
     const piles = [after.player.hand, after.player.draw, after.player.discard, after.player.exhaust].flat();
     expect(piles.filter(c => c.uid === 'chosen')).toHaveLength(1);

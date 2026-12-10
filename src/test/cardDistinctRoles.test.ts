@@ -8,7 +8,7 @@ const card = (defId: string, upgraded = false, uid = defId): CardInstance => ({ 
 function battle(id: string, up = false) {
   const cs = createCombat('distinct', ['tomb_puppet', 'tomb_puppet'], 'normal', [], 40, 80, [], makeRng('DISTINCT-V17', 'c'), 100).state;
   cs.enemies.forEach(e => { e.hp = e.maxHp = 1000; e.block = 0; e.statuses = {}; });
-  cs.player.energy = 10; cs.player.ember = 10; cs.player.statuses = {}; cs.player.block = 0;
+  cs.player.ember = 10; cs.player.statuses = {}; cs.player.block = 0;
   cs.player.hand = [card(id, up)]; cs.player.discard = []; cs.player.exhaust = [];
   cs.player.draw = Array.from({ length: 20 }, (_, i) => card('strike', false, `draw-${i}`));
   return cs;
@@ -37,12 +37,12 @@ describe('差异化卡牌的实际取舍', () => {
     const expected = up ? 115 : 78;
     expect(result.events.filter(e => e.type === 'damage').map(e => e.type === 'damage' ? e.amount : 0)).toEqual([expected, expected]);
     expect(result.state.player.exhaust).toHaveLength(31);
-    expect(result.state.player.energy).toBe(8); // 骨灰改为 2 费
+    expect(result.state.player.ember).toBe(8); // 骨灰改为 2 费
   });
   it.each([false,true])('碎骨返能和威吓斩控制需要力量达标（升级=%s）', up => {
     for (const strength of [2,3]) {
       const cs = battle('bone_crusher',up); cs.player.statuses.strength = strength;
-      expect(playCard(cs,'bone_crusher','e0').state.player.energy).toBe(strength === 3 ? 9 : 8);
+      expect(playCard(cs,'bone_crusher','e0').state.player.ember).toBe(strength === 3 ? 9 : 8);
       const threat = battle('threatening_cut',up); threat.player.statuses.strength = strength;
       expect(playCard(threat,'threatening_cut','e0').state.enemies[0].statuses.weak ?? 0).toBe(strength === 3 ? up ? 3 : 2 : 0);
     }
@@ -82,7 +82,7 @@ describe('差异化卡牌的实际取舍', () => {
     cs.enemies[0].statuses.burn = 40;
     const after = playCard(cs, 'smoke_screen', 'e0').state;
     expect(after.player.block).toBe((Math.floor(((up ? 9 : 6) + 2) * .75) + 31) * 2);
-    expect(after.enemies[0].statuses.weak).toBe(2); expect(after.player.energy).toBe(9);
+    expect(after.enemies[0].statuses.weak).toBe(2); expect(after.player.ember).toBe(9);
     cs.player.block = BLOCK_MAX - 1;
     const capped = playCard(cs, 'smoke_screen', 'e0').state;
     expect(capped.player.block).toBe(BLOCK_MAX); expect(capped.player.blockGainedThisTurn).toBe(1);
@@ -121,7 +121,7 @@ describe('差异化卡牌的实际取舍', () => {
   it('灯下庇护固定支付余烬并清除减益，不再耗光余烬；归一打完弃置余下手牌', () => {
     const cs = battle('lantern_shelter'); cs.player.statuses = {weak:1,vulnerable:1,frail:1,burn:3,strength:2,strengthDown:2};
     const p = playCard(cs,'lantern_shelter',null).state.player;
-    expect(p.ember).toBe(7); expect(p.block).toBe(20); expect(p.statuses).toEqual({strength:2,strengthDown:2});
+    expect(p.ember).toBe(6); expect(p.block).toBe(20); // 10 - 1 费 - 3 expect(p.statuses).toEqual({strength:2,strengthDown:2});
     const shot = battle('singularity'); shot.player.hand.push(card('defend'),card('regret'));
     const after = playCard(shot,'singularity','e0').state;
     expect(after.enemies[0].hp).toBe(976); expect(after.player.hand).toHaveLength(0);
@@ -138,14 +138,15 @@ describe('差异化卡牌的实际取舍', () => {
   it('长明按实际消费触发，回响不双领，存档恢复保留本回合额度，下回合恢复', () => {
     let cs = battle('ember_blade'); cs.player.statuses = {spentEmberDraw:2,echo:1};
     cs = playCard(cs,'ember_blade','e0').state;
-    expect(cs.player.ember).toBe(6); expect(cs.player.hand).toHaveLength(2); expect(cs.player.block).toBe(12);
+    expect(cs.player.ember).toBe(5); expect(cs.player.hand).toHaveLength(2); expect(cs.player.block).toBe(12); // 10 - 1 费 - 2×2
     cs = JSON.parse(JSON.stringify(cs)); cs.player.hand.push(card('ember_blade',false,'second'));
     cs = playCard(cs,'second','e0').state; expect(cs.player.hand).toHaveLength(2);
-    cs = startPlayerTurn(endPlayerTurn(cs).state).state; cs.player.hand = [card('ember_blade')]; cs.player.energy = 3;
+    cs = startPlayerTurn(endPlayerTurn(cs).state).state; cs.player.hand = [card('ember_blade')]; cs.player.ember = 3;
     cs = playCard(cs,'ember_blade','e0').state; expect(cs.player.hand).toHaveLength(2);
   });
   it('长明不把零余烬香炉保底、冷灰惩罚或获得余烬当作花费', () => {
-    const empty = battle('ash_shield'); empty.player.ember = 0; empty.player.statuses.spentEmberDraw = 1; empty.relics = ['ember_censer'];
+    // 只够付 1 点费用：付完后余烬为 0，香炉保底不算实际花费。
+    const empty = battle('ash_shield'); empty.player.ember = 1; empty.player.statuses.spentEmberDraw = 1; empty.relics = ['ember_censer'];
     expect(playCard(empty,'ash_shield',null).state.player.hand).toHaveLength(0);
     const curse = battle('cold_ash'); curse.player.statuses.spentEmberDraw = 1;
     const ended = endPlayerTurn(curse).state;

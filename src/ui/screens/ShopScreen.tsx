@@ -3,10 +3,11 @@ import { CHAPTERS } from '../../data/chapters';
 import { RELICS } from '../../data/relics';
 import { CHARACTERS } from '../../data/characters';
 import { Card } from '../components/Card';
-import { canBorrow } from '../../engine/run';
+import { canBorrow, canBuyOil, shopOilPrice } from '../../engine/run';
+import { LAMP_OIL_MAX, SHOP_OIL_AMOUNT } from '../../engine/journey';
 import { FINAL_CHAPTER } from '../../data/chapters';
 import { LOAN_AMOUNT, LOAN_REPAY } from '../../engine/constants';
-import { openOverlay, shopBorrow, shopBuyCard, shopBuyRelic, shopLeave, shopRemove, useGame } from '../store';
+import { openOverlay, shopBorrow, shopBuyCard, shopBuyOil, shopBuyRelic, shopLeave, shopRemove, useGame } from '../store';
 
 export function ShopScreen() {
   const { run } = useGame();
@@ -85,6 +86,18 @@ export function ShopScreen() {
             {s.removeUsed ? '已使用' : <span className={`price ${run.gold < s.removePrice ? 'poor' : ''}`}>🪙 {s.removePrice}</span>}
           </button>
         </div>
+        {run.map.kind === 'journey' && (
+          <div className="relicitem panel shop-service shop-oil">
+            <span style={{ fontSize: 28 }}>🪔</span>
+            <div className="txt">
+              <b>灯油</b>
+              灯油 +{SHOP_OIL_AMOUNT}，最多装到 {LAMP_OIL_MAX}。当前 {run.lampOil ?? 0}/{LAMP_OIL_MAX}，可以反复购买。
+            </div>
+            <button className="btn small" disabled={!canBuyOil(run)} onClick={() => shopBuyOil()}>
+              {(run.lampOil ?? 0) >= LAMP_OIL_MAX ? '已装满' : <span className={`price ${run.gold < shopOilPrice(run) ? 'poor' : ''}`}>🪙 {shopOilPrice(run)}</span>}
+            </button>
+          </div>
+        )}
         {run.chapter !== FINAL_CHAPTER && (
           <div className="relicitem panel shop-service shop-loan">
             <span style={{ fontSize: 28 }}>🧾</span>

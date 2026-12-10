@@ -53,7 +53,7 @@ describe('诅咒结算与获得途径', () => {
   it('重负保留占手牌，但可以消耗；被提前消耗的悔恨不扣血', () => {
     let cs = endPlayerTurn(combat(['burden'])).state;
     expect(cs.player.hand.map(c => c.defId)).toEqual(['burden']);
-    cs = combat(['burn_pages', 'regret']); cs.player.energy = 3;
+    cs = combat(['burn_pages', 'regret']); cs.player.ember = 3;
     // 焚书只剩一个可消耗目标，避免随机选择影响断言。
     cs = playCard(cs, 'burn_pages', null).state;
     expect(cs.player.exhaust.some(c => c.defId === 'regret')).toBe(true);

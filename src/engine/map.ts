@@ -1,6 +1,7 @@
 import { nextInt, pick, shuffle, type RngState } from './rng';
 import type { ChapterId, GameMap, MapNode, NodeType } from './types';
 import { FLOORS_PER_CHAPTER } from '../data/chapters';
+import { validateJourneyMap } from './journey';
 
 export const MAP_ROWS = FLOORS_PER_CHAPTER;
 export const MAP_COLS = 7;
@@ -205,14 +206,16 @@ export function nodeTypeName(t: NodeType): string {
   return { combat: '战斗', elite: '精英', event: '问号', shop: '商店', rest: '营火', boss: '首领' }[t];
 }
 
-/** 当前可前往的节点 */
+/** 当前可前往的节点；旅途地图为当前位置相邻的地点（可以回头）。 */
 export function availableNodes(map: GameMap, currentId: string | null): string[] {
+  if (map.kind === 'journey') return map.nodes[currentId ?? map.entryId ?? '']?.next ?? map.startIds;
   if (!currentId) return map.startIds;
   return map.nodes[currentId]?.next ?? [];
 }
 
 /** 校验：每个节点都能到达 Boss */
 export function validateMap(map: GameMap): boolean {
+  if (map.kind === 'journey') return validateJourneyMap(map);
   const memo = new Map<string, boolean>();
   const reach = (id: string): boolean => {
     if (id === map.bossId) return true;

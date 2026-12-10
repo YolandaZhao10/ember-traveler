@@ -44,13 +44,14 @@ describe('平衡边界回归', () => {
     }
     expect(loops).toEqual([]);
   });
-  it.each([false, true])('烬舌仅在目标事先燃烧时获得余烬，打完消耗（升级=%s）', up => {
+  it.each([false, true])('烬舌仅在目标事先燃烧时下回合获得余烬，打完消耗（升级=%s）', up => {
     const plain = playCard(battle('ember_tongue', up), 'ember_tongue', 'e0').state;
-    expect(plain.player.ember).toBe(0); expect(plain.enemies[0].statuses.burn).toBe(up ? 2 : 1);
-    expect(describeCard(card('ember_tongue', up), null)).toContain('若目标正在燃烧：获得 1 点余烬；对目标施加');
+    expect(plain.player.statuses.energyNext ?? 0).toBe(0); expect(plain.enemies[0].statuses.burn).toBe(up ? 2 : 1);
+    expect(describeCard(card('ember_tongue', up), null)).toContain('若目标正在燃烧：下回合获得 1 点余烬；对目标施加');
     const burning = battle('ember_tongue', up); burning.enemies[0].statuses.burn = 1;
     const result = playCard(burning, 'ember_tongue', 'e0').state;
-    expect(result.player.ember).toBe(1); expect(result.player.exhaust.map(c => c.defId)).toContain('ember_tongue');
+    // 改为下回合到账：与取回牌组合时不能在同一回合净赚余烬。
+    expect([result.player.ember, result.player.statuses.energyNext]).toEqual([3, 1]); expect(result.player.exhaust.map(c => c.defId)).toContain('ember_tongue');
   });
   it.each([false, true])('吸血撕咬不设单次治疗上限，按实际扣血回复且不能复活（升级=%s）', up => {
     const cs = battle('leech_bite', up); cs.player.statuses.strength = 30;
@@ -71,7 +72,7 @@ describe('平衡边界回归', () => {
     const healed = up ? 40 : 37;
     expect(result.events.filter(e => e.type === 'heal').map(e => e.type === 'heal' ? e.amount : 0)).toEqual([healed, healed, healed]);
     expect(result.state.player.hp).toBe(30 + healed * 3);
-    expect(result.state.player.energy).toBe(2); expect(result.state.player.cardsPlayedThisTurn).toBe(3);
+    expect(result.state.player.ember).toBe(2); expect(result.state.player.cardsPlayedThisTurn).toBe(3);
     expect(result.state.player.discard).toEqual([card('leech_bite', up)]);
     expect(result.state.player.statuses.echo ?? 0).toBe(0);
     cs.player.hp = 499;
@@ -87,7 +88,7 @@ describe('平衡边界回归', () => {
     const healed = up ? 40 : 37;
     expect(result.events.filter(e => e.type === 'heal').map(e => e.type === 'heal' ? e.amount : 0)).toEqual([healed, healed]);
     expect(result.state.player.hp).toBe(30 + healed * 2);
-    expect(result.state.player.energy).toBe(up ? 2 : 1);
+    expect(result.state.player.ember).toBe(up ? 2 : 1);
     expect(result.state.player.cardsPlayedThisTurn).toBe(4);
     expect(result.state.player.exhaust).toEqual([card('oath_reenactment', up)]);
     expect(result.state.player.discard).toEqual([card('leech_bite', up)]);
@@ -97,7 +98,8 @@ describe('平衡边界回归', () => {
     single.player.ember = 10;
     const hp = single.enemies[0].hp;
     const a = playCard(single, 'ember_burst', 'e0').state;
-    expect(hp - a.enemies[0].hp).toBe(up ? 60 : 40);
+    // 10 点先付 2 点费用，剩下 8 点全部结算。
+    expect(hp - a.enemies[0].hp).toBe(up ? 48 : 32);
     expect(a.player.ember).toBe(0);
     expect(CARDS.final_conflagration).toBeUndefined();
   });

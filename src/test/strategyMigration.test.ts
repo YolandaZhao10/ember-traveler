@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toLegacyMap } from './legacyRun';
 import { ENCOUNTERS } from '../data/enemies';
 import { plannedEncounter } from '../engine/encounters';
 import * as R from '../engine/run';
@@ -75,7 +76,7 @@ describe('路线预览和营火精简的旧档兼容', () => {
 
   it.each(['event', 'shop', 'rest'] as const)('v15 %s 内容和回退点保持，补齐前路后进入仍与预告相同', type => {
     storage();
-    const base = R.newRun(`STRATEGY-OLD-${type}`);
+    const base = toLegacyMap(R.newRun(`STRATEGY-OLD-${type}`));
     base.map.nodes[base.map.startIds[0]].type = type;
     const old = legacy(R.travelTo(base, base.map.startIds[0]));
     saveRun(old);

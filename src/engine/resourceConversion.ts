@@ -50,7 +50,7 @@ export function convertResource(p: PlayerCombat, target: Entity | null, effect: 
 }
 
 export function conversionText(e: ResourceConversion): string {
-  const reward = e.reward === 'draw' ? '抽 1 张牌' : '获得 1 点能量';
+  const reward = e.reward === 'draw' ? '抽 1 张牌' : '获得 1 点余烬';
   const cap = e.max === undefined ? '' : e.reward === 'draw' ? `，最多抽 ${e.max} 张` : `，最多获得 ${e.max} 点`;
   const credits = {
     attacks: `打出 ${e.per} 张攻击牌`, exhausts: `消耗 ${e.per} 张牌`,

@@ -1,6 +1,7 @@
 import { formatJourneyTime } from './journeyClock';
 import { useEffect } from 'react';
 import { nodeTypeName } from '../engine/map';
+import { LAMP_OIL_MAX } from '../engine/journey';
 import { CHAPTERS } from '../data/chapters';
 import { ChapterScreen } from './screens/ChapterScreen';
 import { RelicBar } from './components/Common';
@@ -40,6 +41,7 @@ export function App() {
             ❤ {run.hp}/{run.maxHp}
           </span>
           <span className="stat gold">🪙 {run.gold}</span>
+          {run.map.kind === 'journey' && run.lampOil !== undefined && <span className={`stat lamp-oil ${run.lampOil === 0 ? 'empty' : ''}`} title="灯油：每走一段路消耗 1 点，耗尽后走路失去生命；营地首次点燃时补满">🪔 {run.lampOil}/{LAMP_OIL_MAX}</span>}
           <span className="stat floor">
             <span className="chapter-badge" title={CHAPTERS[run.chapter].name}>{CHAPTERS[run.chapter].label}</span> 第 {run.floor + 1} 层{run.currentNodeId ? ` · ${nodeTypeName(run.map.nodes[run.currentNodeId].type)}` : ''}
           </span>

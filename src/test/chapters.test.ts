@@ -6,6 +6,7 @@ import { CHAPTER_TWO_ENEMIES } from '../data/enemies2';
 import { EVENTS } from '../data/events';
 import { createCombat, endPlayerTurn, enemyAct, playCard } from '../engine/combat';
 import { availableNodes, validateMap } from '../engine/map';
+import { isExplored } from '../engine/journey';
 import { makeRng } from '../engine/rng';
 import * as R from '../engine/run';
 import { loadRun, saveRun } from '../engine/save';
@@ -76,7 +77,7 @@ describe('前三章连续旅程', () => {
     expect(R.enterNextChapter(R.newRun('NO-SKIP'))).toMatchObject({ chapter: 1, floor: 0 });
   });
 
-  it('第二章从第 21 层开始，首战后只能到第 22 层，SL 不跨章', () => {
+  it('第二章从第 21 层开始，首战后新探索的相邻地点是第 22 层，SL 不跨章', () => {
     const entry = nextChapter();
     const first = R.travelTo(entry, entry.map.startIds[0]);
     expect(first.floor).toBe(20);
@@ -85,8 +86,8 @@ describe('前三章连续旅程', () => {
     const reward = win(first);
     const map = R.rewardLeave(reward);
     const options = availableNodes(map.map, map.currentNodeId);
-    expect(options.every(id => map.map.nodes[id].row === 1)).toBe(true);
-    expect(R.travelTo(map, options[0]).floor).toBe(21);
+    expect(options).toEqual(map.map.nodes[map.currentNodeId!].next);
+    expect(R.travelTo(map, options.find(id => !isExplored(map, id))!).floor).toBe(21);
     expect(R.resetCurrentNode(map)).toEqual(reward);
     const invalid = { ...first, checkpoint: { ...first.checkpoint!, chapter: 1 as const } };
     expect(R.resetCurrentNode(invalid)).toBe(invalid);

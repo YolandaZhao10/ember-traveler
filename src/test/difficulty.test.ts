@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toLegacyMap } from './legacyRun';
 import { createCombat, endPlayerTurn, enemyAct, enemyIntent } from '../engine/combat';
 import { encounterDifficulty } from '../engine/difficulty';
 import { availableNodes, validateMap } from '../engine/map';
@@ -15,7 +16,7 @@ function storage(run: RunState) {
   vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string,v: string) => data.set(k,v), removeItem: (k: string) => data.delete(k) });
 }
 function legacy(chapter: ChapterId, boss = false) {
-  let run = R.newRun('LEGACY-20'); run.chapter = chapter;
+  let run = R.newRun('LEGACY-20'); run.chapter = chapter; toLegacyMap(run);
   run.map.rows = 12; run.map.nodes.boss.row = 11;
   for (const [id, n] of Object.entries(run.map.nodes)) {
     if (id !== 'boss' && n.row > 10) delete run.map.nodes[id];

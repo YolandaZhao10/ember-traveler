@@ -24,9 +24,10 @@ function play(cs: CombatState, id: string, target: string | null = null): Combat
 }
 
 describe('专属卡牌的不同用途', () => {
-  it.each([false, true])('漫长守望保留能量换下回合抽牌和护甲，不替代固守保留格挡（升级=%s）', up => {
+  it.each([false, true])('漫长守望保留余烬换下回合抽牌和护甲，不替代固守保留格挡（升级=%s）', up => {
     let cs = battle('long_road', up);
-    cs.player.block = 10;
+    cs.player.block = 10; cs.player.ember = 4; // 付 2 费后还剩 2 点
+
     cs = play(cs, 'long_road');
     expect(cs.player.statuses.patientGuard).toBe(up ? 11 : 8);
     expect(cs.player.statuses.barricade ?? 0).toBe(0);
@@ -43,14 +44,14 @@ describe('专属卡牌的不同用途', () => {
       cs.player.cardsPlayedThisTurn = previous;
       const result = play(cs, 'pursuit_step');
       expect(result.player.hand).toHaveLength(up ? 3 : 2);
-      expect(result.player.energy).toBe(3);
+      expect(result.player.ember).toBe(3);
       expect(result.player.statuses.strength ?? 0).toBe(previous === 2 ? 3 : 0);
       expect(result.player.exhaust.map(c => c.defId)).toContain('pursuit_step');
       expect(endPlayerTurn(result).state.player.statuses.strength ?? 0).toBe(0);
     }
   });
 
-  it.each([false, true])('藏炭把一张剩余手牌转为 3 点余烬（基础随机，升级自选），不再附赠格挡（升级=%s）', up => {
+  it.each([false, true])('藏炭把一张剩余手牌转为 1 点余烬（基础随机，升级自选），不再附赠格挡（升级=%s）', up => {
     const cs = battle('pocket_coals', up);
     cs.player.hand.push(card('strike', 'candidate-a'), card('defend', 'candidate-b'));
     const result = up ? playCard(cs, 'pocket_coals', null, { exhaust: [['candidate-b']] }).state : play(cs, 'pocket_coals');
@@ -59,9 +60,8 @@ describe('专属卡牌的不同用途', () => {
     expect(result.player.exhaust.filter(c => c.uid.startsWith('candidate-'))).toHaveLength(1);
     if (up) expect(result.player.exhaust.map(c => c.uid)).toContain('candidate-b');
     expect(result.player.exhaust.map(c => c.defId)).toContain('pocket_coals');
-    expect(result.player.ember).toBe(3);
+    expect(result.player.ember).toBe(4);
     expect(result.player.block).toBe(0);
-    expect(result.player.energy).toBe(3);
   });
 
   it.each([false, true])('火线蔓延传播选中目标已有和刚获得的燃烧，保留余烬且不造成直接伤害（升级=%s）', up => {
@@ -75,12 +75,11 @@ describe('专属卡牌的不同用途', () => {
     const layers = up ? 16 : 14;
     expect(result.enemies.map(e => e.statuses.burn ?? 0)).toEqual([layers, layers + 2, layers, 0]);
     expect(result.enemies.map(e => e.hp)).toEqual([1000, 1000, 1000, 0]);
-    expect(result.player.ember).toBe(7);
-    expect(result.player.energy).toBe(1);
+    expect(result.player.ember).toBe(5); // 只付 2 点费用
     expect(describeCard(card('flashover', 'preview', up), null)).toContain('燃烧');
   });
 
-  it.each([false, true])('白热清除目标燃烧换取余烬（不设上限）、能量和手牌，不再复制引爆伤害（升级=%s）', up => {
+  it.each([false, true])('白热清除目标燃烧换取余烬（最多 3/4 点）和手牌，不再复制引爆伤害（升级=%s）', up => {
     for (const layers of [0, 3, 12]) {
       const cs = battle('white_hot', up, 2);
       cs.player.ember = 1;
@@ -90,10 +89,9 @@ describe('专属卡牌的不同用途', () => {
       expect(result.enemies[0].statuses.burn ?? 0).toBe(0);
       expect(result.enemies[1].statuses.burn).toBe(4);
       expect(result.enemies.map(e => e.hp)).toEqual([1000, 1000]);
-      expect(result.player.ember).toBe(1 + layers);
+      // 付 1 点费用后从 0 开始，每层 1 点，最多 3（4）点。
+      expect(result.player.ember).toBe(Math.min(layers, up ? 4 : 3));
       expect(result.player.hand).toHaveLength(3);
-      // 每 3（2）层燃烧换 1 点能量，不足一份不给。
-      expect(result.player.energy).toBe(2 + Math.floor(layers / (up ? 2 : 3)));
       expect(result.player.exhaust.map(c => c.defId)).toEqual(['white_hot']);
     }
   });
@@ -103,8 +101,8 @@ describe('专属卡牌的不同用途', () => {
     cs.player.statuses.echo = 1;
     cs.enemies[0].statuses.burn = 9;
     const result = play(cs, 'white_hot', 'e0');
-    expect(result.player.ember).toBe(9);
-    expect(result.player.energy).toBe(5);
+    // 3 - 1 费 + 3（上限）。
+    expect(result.player.ember).toBe(5);
     expect(result.player.hand).toHaveLength(6);
     expect(result.enemies[0].hp).toBe(1000);
     expect(result.enemies[0].statuses.burn ?? 0).toBe(0);
@@ -117,7 +115,7 @@ describe('专属卡牌的不同用途', () => {
       const cs = battle('firebreak', up, 2);
       cs.enemies[0].statuses.burn = initialBurn;
       const result = play(cs, 'firebreak', 'e0');
-      expect(result.player.energy).toBe(0);
+      expect(result.player.ember).toBe(0);
       expect(result.enemies[0].statuses.burn).toBe(initialBurn);
       expect(result.enemies[1].statuses.burn ?? 0).toBe(0);
       expect(result.player.block).toBe(initialBurn * (up ? 2 : 1));
@@ -129,7 +127,7 @@ describe('专属卡牌的不同用途', () => {
     cs.player.hand.push(card('strike', 'old-a'), card('defend', 'old-b'), card('blood_rite', 'old-c'));
     const result = play(cs, 'final_offering');
     expect(result.player.hp).toBe(up ? 47 : 46);
-    expect(result.player.energy).toBe(3);
+    expect(result.player.ember).toBe(3);
     expect(result.player.hand).toHaveLength(up ? 6 : 5);
     expect(result.player.hand.every(c => c.uid.startsWith('draw-'))).toBe(true);
     expect(result.player.discard.map(c => c.uid)).toEqual(['old-a', 'old-b', 'old-c']);

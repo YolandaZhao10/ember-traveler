@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react';
-import { canPlayCard, needsTarget } from '../engine/combat';
+import { canIgniteCard, canPlayCard, needsTarget } from '../engine/combat';
 import { viewCard } from '../engine/cards';
 import type { CardInstance, TargetMode } from '../engine/types';
 import { getState, playCardDirect, selectCard, useGame } from './store';
@@ -42,7 +42,7 @@ export function useCardAim(root: RefObject<HTMLDivElement>) {
       const state = getState();
       const cs = state.run?.combat;
       const card = cs?.player.hand.find((c) => c.uid === state.selectedCard);
-      if (!cs || !card || state.busy || state.overlay || !canPlayCard(cs, card).ok) return null;
+      if (!cs || !card || state.busy || state.overlay || !canPlayCard(cs, card, state.igniteArmed && canIgniteCard(card)).ok) return null;
       if (!needsTarget(card) && !gesture.current?.dragged) return null;
       const source = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-card-uid]') ?? [])
         .find((el) => el.dataset.cardUid === card.uid);
@@ -141,7 +141,7 @@ export function useCardAim(root: RefObject<HTMLDivElement>) {
       if (event.pointerType === 'touch' || event.button !== 0 || !event.isPrimary) return;
       const state = getState();
       const cs = state.run?.combat;
-      if (!cs || state.busy || state.overlay || !canPlayCard(cs, card).ok) return;
+      if (!cs || state.busy || state.overlay || !canPlayCard(cs, card, state.igniteArmed && canIgniteCard(card)).ok) return;
       pointer.current = { x: event.clientX, y: event.clientY };
       gesture.current = { uid: card.uid, pointerId: event.pointerId, start: pointer.current, source: event.currentTarget, dragged: false };
     },

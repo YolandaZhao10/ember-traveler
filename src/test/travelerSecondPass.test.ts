@@ -15,7 +15,7 @@ function battle(id: string, upgraded: boolean, enemies = 1): CombatState {
   for (const enemy of cs.enemies) { enemy.hp = enemy.maxHp = 1000; enemy.block = 0; enemy.statuses = {}; }
   cs.player.hand = [card(id, id, upgraded)];
   cs.player.draw = Array.from({ length: 10 }, (_, i) => card('defend', `draw-${i}`));
-  cs.player.energy = 3;
+  cs.player.ember = 3;
   return cs;
 }
 function play(cs: CombatState, id: string, choice?: string): CombatState {
@@ -55,7 +55,7 @@ describe('旅人·连击（第二轮）', () => {
 
   it('急速升为稀有，效果不变', () => {
     expect([CARDS.haste.rarity, CARDS.haste.cost, CARDS.haste.exhaust]).toEqual(['rare', 0, true]);
-    expect([text('haste', false), text('haste', true)]).toEqual(['获得 1 点能量，抽 1 张牌。消耗。', '获得 1 点能量，抽 2 张牌。消耗。']);
+    expect([text('haste', false), text('haste', true)]).toEqual(['获得 1 点余烬，抽 1 张牌。消耗。', '获得 1 点余烬，抽 2 张牌。消耗。']);
   });
 
   it.each([false, true])('战途补给：1 费（升级 0 费），没有上限，本回合每打出 1 张攻击牌抽 1 张，消耗（升级=%s）', up => {
@@ -64,7 +64,7 @@ describe('旅人·连击（第二轮）', () => {
     for (const attacks of [0, 2, 5]) {
       const cs = battle('trail_supply', up); cs.player.attacksPlayedThisTurn = attacks;
       const after = play(cs, 'trail_supply');
-      expect([after.player.hand.length, after.player.energy], `${attacks} 张攻击牌`).toEqual([attacks, up ? 3 : 2]);
+      expect([after.player.hand.length, after.player.ember], `${attacks} 张攻击牌`).toEqual([attacks, up ? 3 : 2]);
       expect(after.player.exhaust.map(c => c.defId)).toEqual(['trail_supply']);
     }
   });
@@ -81,28 +81,28 @@ describe('旅人·连击（第二轮）', () => {
     expect(text('tempo', up)).toBe('生效后每打出 3 张牌，抽 1 张牌。每张独立计数，进度跨回合保留。');
     let cs = battle('tempo', up);
     cs.player.hand.push(card('defend', 'a'), card('defend', 'b'), card('defend', 'c'));
-    cs.player.energy = 5;
+    cs.player.ember = 5;
     cs = play(cs, 'tempo');
-    expect(cs.player.energy).toBe(up ? 4 : 3);
+    expect(cs.player.ember).toBe(up ? 4 : 3);
     cs = play(play(cs, 'a'), 'b');
     expect(cs.player.hand.map(c => c.uid)).toEqual(['c']);
     cs = play(cs, 'c');
     expect(cs.player.hand).toHaveLength(1);
   });
 
-  it.each([false, true])('战鼓：不再逐张加伤；第 3 张攻击牌后获得 1 点能量和 6/8 点格挡（升级=%s）', up => {
-    expect(text('war_drum', up)).toBe(`每回合打出第 3 张攻击牌后，获得 1 点能量和 ${up ? 8 : 6} 点格挡。回响与镜像重放也计数。`);
+  it.each([false, true])('战鼓：不再逐张加伤；第 3 张攻击牌后获得 1 点余烬和 6/8 点格挡（升级=%s）', up => {
+    expect(text('war_drum', up)).toBe(`每回合打出第 3 张攻击牌后，获得 1 点余烬和 ${up ? 8 : 6} 点格挡。回响与镜像重放也计数。`);
     let cs = battle('war_drum', up);
     cs.player.hand.push(...['a', 'b', 'c', 'd'].map(uid => card('quick_stab', uid)));
     cs = play(cs, 'war_drum');
     expect(cs.player.statuses.crescendo ?? 0).toBe(0);
     cs = play(play(cs, 'a'), 'b');
     // 每张疾刺都是 3 点，没有逐张 +1。
-    expect([lost(cs), cs.player.block, cs.player.energy]).toEqual([6, 0, 2]);
+    expect([lost(cs), cs.player.block, cs.player.ember]).toEqual([6, 0, 2]);
     cs = play(cs, 'c');
-    expect([lost(cs), cs.player.block, cs.player.energy]).toEqual([9, up ? 8 : 6, 3]);
+    expect([lost(cs), cs.player.block, cs.player.ember]).toEqual([9, up ? 8 : 6, 3]);
     cs = play(cs, 'd');
-    expect([lost(cs), cs.player.block, cs.player.energy]).toEqual([12, up ? 8 : 6, 3]);
+    expect([lost(cs), cs.player.block, cs.player.ember]).toEqual([12, up ? 8 : 6, 3]);
   });
 
   it('两张战鼓叠加：能量与格挡各自相加', () => {
@@ -110,18 +110,19 @@ describe('旅人·连击（第二轮）', () => {
     cs.player.hand.push(card('war_drum', 'second', true), ...['a', 'b', 'c'].map(uid => card('quick_stab', uid)));
     cs = play(play(cs, 'war_drum'), 'second');
     for (const uid of ['a', 'b', 'c']) cs = play(cs, uid);
-    expect([cs.player.block, cs.player.energy]).toEqual([14, 3]);
+    expect([cs.player.block, cs.player.ember]).toEqual([14, 3]);
   });
 });
 
 describe('旅人·壁垒（第二轮）', () => {
-  it.each([false, true])('换岗布防：卡面写「下回合获得 1 点能量」，下回合确实多 1 点能量（升级=%s）', up => {
-    expect(text('shield_rotation', up)).toBe(`获得 ${up ? 9 : 6} 点格挡，从弃牌堆选择 1 张技能牌放到抽牌堆顶，下回合获得 1 点能量。`);
+  it.each([false, true])('换岗布防：卡面写「下回合获得 1 点余烬」，下回合确实多 1 点余烬（升级=%s）', up => {
+    expect(text('shield_rotation', up)).toBe(`获得 ${up ? 9 : 6} 点格挡，从弃牌堆选择 1 张技能牌放到抽牌堆顶，下回合获得 1 点余烬。`);
     let cs = battle('shield_rotation', up);
     cs.player.discard = [card('defend', 'pick')];
     cs = play(cs, 'shield_rotation', 'pick');
     expect(cs.player.draw[cs.player.draw.length - 1].uid).toBe('pick');
-    expect(nextTurn(cs).player.energy).toBe(4);
+    // 开场 3 点，付 1 点费用剩 2；下回合 +3 添火 +1。
+    expect(nextTurn(cs).player.ember).toBe(6);
   });
 
   it.each([false, true])('铁壁：只获得 16/22 点格挡，不再有回合末格挡（升级=%s）', up => {
@@ -154,7 +155,7 @@ describe('旅人·壁垒（第二轮）', () => {
     for (const up of [false, true]) {
       let cs = battle('hold_fast', up); cs.player.block = 9;
       cs = play(cs, 'hold_fast');
-      expect(cs.player.energy).toBe(up ? 1 : 0);
+      expect(cs.player.ember).toBe(up ? 1 : 0);
       cs = nextTurn(nextTurn(cs));
       expect(cs.player.block).toBe(9);
     }
@@ -177,7 +178,7 @@ describe('旅人·壁垒（第二轮）', () => {
   it('壁垒誓约连打两张也只保留一个回合，不会攒成两回合', () => {
     let cs = battle('bastion_oath', false);
     cs.player.hand.push(card('bastion_oath', 'second'));
-    cs.player.energy = 4;
+    cs.player.ember = 4;
     cs = nextTurn(play(play(cs, 'bastion_oath'), 'second'));
     expect(cs.player.block).toBe(36);
     expect(nextTurn(cs).player.block).toBe(0);
@@ -190,41 +191,41 @@ describe('旅人·壁垒（第二轮）', () => {
     expect([lost(after), after.player.block, after.enemies[0].statuses.weak]).toEqual([22, 11, up ? 4 : 2]);
   });
 
-  it.each([false, true])('灯下庇护：卡面不再写「需要 3 点余烬」，但余烬不足 3 点仍不能打出（升级=%s）', up => {
+  it.each([false, true])('灯下庇护：卡面不再写「需要 3 点余烬」，但付完 1 点费用后余烬不足 3 点仍不能打出（升级=%s）', up => {
     expect(text('lantern_shelter', up)).toBe(`消耗 3 点余烬，清除自身的虚弱、易伤、脆弱与燃烧，获得 ${up ? 28 : 20} 点格挡。保留。`);
-    const cs = battle('lantern_shelter', up); cs.player.ember = 2;
-    expect(canPlayCard(cs, cs.player.hand[0])).toEqual({ ok: false, reason: '需要 3 点余烬' });
-    cs.player.ember = 3;
+    const cs = battle('lantern_shelter', up); cs.player.ember = 3;
+    expect(canPlayCard(cs, cs.player.hand[0])).toEqual({ ok: false, reason: '需要 4 点余烬' });
+    cs.player.ember = 4;
     const after = play(cs, 'lantern_shelter');
     expect([after.player.ember, after.player.block]).toEqual([0, up ? 28 : 20]);
   });
 });
 
 describe('旅人新牌：拢火、剔灯', () => {
-  it.each([false, true])('拢火：旅人专属普通技能，1 费，获得 4/6 点余烬，进入弃牌堆（升级=%s）', up => {
+  it.each([false, true])('拢火：旅人专属普通技能，1 费，下回合获得 2/3 点余烬并抽 1 张，进入弃牌堆（升级=%s）', up => {
     const def = CARDS.gather_embers;
     expect([def.name, def.owner, def.type, def.rarity, def.cost, def.exhaust, def.retain]).toEqual(['拢火', 'traveler', 'skill', 'common', 1, undefined, undefined]);
-    expect(text('gather_embers', up)).toBe(`获得 ${up ? 6 : 4} 点余烬。`);
+    expect(text('gather_embers', up)).toBe(`下回合获得 ${up ? 3 : 2} 点余烬，抽 1 张牌。`);
     const after = play(battle('gather_embers', up), 'gather_embers');
-    expect([after.player.ember, after.player.energy, after.player.discard.map(c => c.defId)]).toEqual([up ? 6 : 4, 2, ['gather_embers']]);
+    expect([after.player.ember, after.player.statuses.energyNext, after.player.hand.length, after.player.discard.map(c => c.defId)]).toEqual([2, up ? 3 : 2, 1, ['gather_embers']]);
   });
 
-  it.each([false, true])('剔灯：旅人专属罕见技能，0 费，消耗 4 点余烬获得 2/3 点能量，不消耗（升级=%s）', up => {
+  it.each([false, true])('剔灯：旅人专属罕见技能，0 费，花 2 点余烬换下回合 3/4 点余烬和 1 张额外抽牌，不消耗（升级=%s）', up => {
     const def = CARDS.trim_lamp;
-    expect([def.name, def.owner, def.type, def.rarity, def.cost, def.requireEmber, def.exhaust, def.hpFallback]).toEqual(['剔灯', 'traveler', 'skill', 'uncommon', 0, 4, undefined, undefined]);
-    expect(text('trim_lamp', up)).toBe(`消耗 4 点余烬，获得 ${up ? 3 : 2} 点能量。需要 4 点余烬。`);
-    const cs = battle('trim_lamp', up); cs.player.ember = 5; cs.player.energy = 0;
+    expect([def.name, def.owner, def.type, def.rarity, def.cost, def.requireEmber, def.exhaust, def.hpFallback]).toEqual(['剔灯', 'traveler', 'skill', 'uncommon', 0, 2, undefined, undefined]);
+    expect(text('trim_lamp', up)).toBe(`消耗 2 点余烬，下回合获得 ${up ? 4 : 3} 点余烬，下回合多抽 1 张牌。需要 2 点余烬。`);
+    const cs = battle('trim_lamp', up); cs.player.ember = 5;
     const after = play(cs, 'trim_lamp');
-    expect([after.player.ember, after.player.energy, after.player.discard.map(c => c.defId), after.player.exhaust]).toEqual([1, up ? 3 : 2, ['trim_lamp'], []]);
+    expect([after.player.ember, after.player.statuses.energyNext, after.player.statuses.drawNext, after.player.discard.map(c => c.defId), after.player.exhaust]).toEqual([3, up ? 4 : 3, 1, ['trim_lamp'], []]);
   });
 
-  it('剔灯余烬不足 4 点时不能打出；每次都要实付 4 点，8 点余烬只够打两次', () => {
-    const short = battle('trim_lamp', false); short.player.ember = 3;
+  it('剔灯余烬不足 2 点时不能打出；每次都要实付 2 点，4 点余烬只够打两次', () => {
+    const short = battle('trim_lamp', false); short.player.ember = 1;
     expect(canPlayCard(short, short.player.hand[0]).ok).toBe(false);
     let cs = battle('trim_lamp', false);
-    cs.player.hand = ['a', 'b', 'c'].map(uid => card('trim_lamp', uid)); cs.player.ember = 8; cs.player.energy = 0;
+    cs.player.hand = ['a', 'b', 'c'].map(uid => card('trim_lamp', uid)); cs.player.ember = 4;
     cs = play(play(cs, 'a'), 'b');
-    expect([cs.player.ember, cs.player.energy]).toEqual([0, 4]);
+    expect([cs.player.ember, cs.player.statuses.energyNext]).toEqual([0, 6]);
     expect(canPlayCard(cs, cs.player.hand[0]).ok).toBe(false);
   });
 });

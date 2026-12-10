@@ -34,9 +34,9 @@ describe('内容数量', () => {
     expect(EVENT_LIST.length).toBeGreaterThanOrEqual(6);
   });
   it('每张可升级卡都有可区分的升级版本', () => {
-    // 已审核例外：按指定数值调整后，这四张牌升级前后完全相同（数值待定，不自行补升级效果）。
-    // 灼热打击：伤害 9（9），其余规则基础与升级相同；余烬疗愈：回复 15（15）；炭中寻页、烬炉鼓风：取消上限后没有其他升级差异。
-    const sameAfterUpgrade = ['searing_strike', 'cinder_mend', 'coal_page_search', 'ember_bellows'];
+    // 已审核例外：按指定数值调整后，这三张牌升级前后完全相同（数值待定，不自行补升级效果）。
+    // 灼热打击：伤害 9（9），其余规则基础与升级相同；余烬疗愈：回复 15（15）；炭中寻页：取消上限后没有其他升级差异。
+    const sameAfterUpgrade = ['searing_strike', 'cinder_mend', 'coal_page_search'];
     for (const c of CARD_LIST) {
       if (c.cost < 0 || c.type === 'status') continue;
       if (sameAfterUpgrade.includes(c.id)) {
@@ -79,12 +79,12 @@ describe('地图', () => {
 });
 
 describe('战斗基础', () => {
-  it('开局抽 5 张，余烬灯给 2 余烬，抽牌堆不足时洗牌', () => {
+  it('开局抽 5 张，添火 3 点加余烬灯 1 点，抽牌堆不足时洗牌', () => {
     const deck = Array.from({ length: 7 }, () => card('strike'));
     const cs = combatWith(deck, ['tomb_puppet'], ['ember_lantern']);
     expect(cs.player.hand.length).toBe(5);
     expect(cs.player.draw.length).toBe(2);
-    expect(cs.player.ember).toBe(2);
+    expect(cs.player.ember).toBe(4);
     // 打两张、结束回合，下回合需要洗牌
     let s = cs;
     s = playCard(s, s.player.hand[0].uid, 'e0').state;
@@ -103,7 +103,7 @@ describe('战斗基础', () => {
     expect(canPlayCard(cs, handCard(cs, 'firestorm')).ok).toBe(false); // 余烬 0 < 2，且不能用生命代付
     expect(canPlayCard(cs, handCard(cs, 'ashes')).ok).toBe(false);
     let s = playCard(cs, handCard(cs, 'iron_wall').uid, null).state;
-    expect(s.player.energy).toBe(1);
+    expect(s.player.ember).toBe(1);
     expect(s.player.block).toBe(16);
     expect(canPlayCard(s, handCard(s, 'iron_wall')).ok).toBe(false); // 能量不足
     // 无效目标不会结算
@@ -152,20 +152,16 @@ describe('战斗基础', () => {
   it('余烬可以超过10，爆发消耗全部并按点数结算', () => {
     const cs = combatWith([card('stoke'), card('stoke'), card('stoke'), card('ember_burst'), card('strike')], ['rubble_golem']);
     let s = cs;
+    // 余烬跨回合累积到 10 以上；添薪付 1 得 1，不会把余烬拉回 10 以下。
+    s.player.ember = 11;
     s = playCard(s, handCard(s, 'stoke').uid, null).state;
     s = playCard(s, handCard(s, 'stoke').uid, null).state;
     s = playCard(s, handCard(s, 'stoke').uid, null).state;
-    expect(s.player.ember).toBe(9);
-    expect(s.player.energy).toBe(0);
-    s.player.energy = 3;
-    // 第四次添薪仍能继续积累。
-    s.player.hand.push(card('stoke'));
-    s = playCard(s, handCard(s, 'stoke').uid, null).state;
-    expect(s.player.ember).toBe(12);
+    expect(s.player.ember).toBe(11);
     s.enemies[0].hp = s.enemies[0].maxHp = 100;
     const hp = s.enemies[0].hp;
     s = playCard(s, handCard(s, 'ember_burst').uid, 'e0').state;
-    expect(hp - s.enemies[0].hp).toBe(48); // 12 点余烬 × 4
+    expect(hp - s.enemies[0].hp).toBe(36); // 付 2 点费用后剩 9 点 × 4
     expect(s.player.ember).toBe(0);
   });
 
@@ -176,7 +172,7 @@ describe('战斗基础', () => {
     expect(s.player.discard.length).toBe(0);
     s = playCard(s, handCard(s, 'haste').uid, null).state;
     expect(s.player.exhaust.length).toBe(1);
-    expect(s.player.energy).toBe(3); // 1-1+1
+    expect(s.player.ember).toBe(3); // 1-1+1
     const hp = s.enemies[0].hp;
     s = playCard(s, handCard(s, 'strike').uid, 'e0').state;
     expect(hp - s.enemies[0].hp).toBe(9);
@@ -278,7 +274,7 @@ describe('战斗基础', () => {
       s = playCard(s, handCard(s, 'scorch_mark').uid, 'e0').state;
       expect(hp - s.enemies[0].hp).toBe(10); // 6 + 4
       hp = s.enemies[0].hp;
-      s.player.energy = 2; // 引爆改为 2 费
+      s.player.ember = 2; // 引爆改为 2 费
       s = playCard(s, handCard(s, 'detonate').uid, 'e0').state;
       expect(hp - s.enemies[0].hp).toBe(10); // 5 × 2
       expect(s.enemies[0].statuses.burn).toBeUndefined();
@@ -286,22 +282,22 @@ describe('战斗基础', () => {
 
     it('焚书消耗随机手牌换能量并触发灰烬盛宴 / 火种传递 / 骨灰坛；灰烬再临取回', () => {
       let s = pickerCombat([card('ash_feast'), card('pass_the_flame'), card('burn_pages'), card('strike'), card('strike')], ['tomb_puppet'], ['picker_bell', 'bone_urn']);
-      s.player.energy = 5;
+      s.player.ember = 5;
       s = playCard(s, handCard(s, 'ash_feast').uid, null).state;
       s = playCard(s, handCard(s, 'pass_the_flame').uid, null).state;
       s.player.draw.push(card('defend')); // 供骨灰坛抽牌
       const handBefore = s.player.hand.length; // 3
       const enemyHp = s.enemies[0].hp;
-      const energy = s.player.energy;
+      const energy = s.player.ember;
       s = playCard(s, handCard(s, 'burn_pages').uid, null).state;
       expect(s.player.exhaust.length).toBe(2); // 目标手牌与焚书自身各消耗一次
       expect(s.player.block).toBe(10); // 两次灰烬盛宴
       expect(enemyHp - s.enemies[0].hp).toBe(24); // 两次火种传递
-      expect(s.player.energy).toBe(energy + 1);
+      expect(s.player.ember).toBe(energy + 1);
       // 焚书本身消耗、另消耗一张、骨灰坛只抽一张 → 手牌 -1 -1 +1
       expect(s.player.hand.length).toBe(handBefore - 1);
       s.player.hand.push(card('ash_return'));
-      s.player.energy = 3;
+      s.player.ember = 3;
       const exhaustedId = s.player.exhaust[0].uid;
       s = playCard(s, handCard(s, 'ash_return').uid, null).state;
       expect(s.player.exhaust.length).toBe(1); // 优先回收 1 费打击，0 费焚书仍在消耗区
@@ -351,7 +347,7 @@ describe('战斗基础', () => {
       expect(s.player.block).toBe(2); // 铁颅
       expect(ehp - s.enemies[0].hp).toBe(17);
       s.player.hp = 30;
-      s.player.energy = 1;
+      s.player.ember = 1;
       const e2 = s.enemies[0].hp;
       s = playCard(s, handCard(s, 'leech_bite').uid, 'e0').state; // 7+3 = 10 吸血
       expect(e2 - s.enemies[0].hp).toBe(10);
@@ -364,23 +360,23 @@ describe('战斗基础', () => {
     it('回响让下一张牌触发两次并被消耗；镜像只对每回合首张攻击；音叉给余烬', () => {
       let s = mk([card('strike'), card('mirror'), card('strike'), card('defend'), card('defend')], ['rubble_golem'], ['echo_stone', 'tuning_fork'], 'scholar');
       expect(s.player.statuses.echo).toBe(1);
-      s.player.energy = 5;
+      s.player.ember = 5;
       s = playCard(s, handCard(s, 'mirror').uid, null).state; // 能力牌不消耗回响
       expect(s.player.statuses.echo).toBe(1);
       const hp = s.enemies[0].hp;
       s = playCard(s, handCard(s, 'strike').uid, 'e0').state; // 原始效果 + 回响 + 镜像
       expect(hp - s.enemies[0].hp).toBe(18);
       expect(s.player.statuses.echo).toBeUndefined();
-      expect(s.player.ember).toBe(2);
+      expect(s.player.ember).toBe(5); // 5 - 镜像 1 - 打击 1，回响与镜像各让音叉 +1
       const hp2 = s.enemies[0].hp;
       s = playCard(s, handCard(s, 'strike').uid, 'e0').state; // 第二张攻击：无镜像
       expect(hp2 - s.enemies[0].hp).toBe(6);
     });
 
-    it('保留牌留在手上并蓄力；蓄能下回合加能量；博学多抽', () => {
+    it('保留牌留在手上并蓄力；蓄能下回合加余烬；博学多抽', () => {
       let s = mk([card('rune_shield'), card('focus'), card('erudition'), card('strike'), card('strike')], ['tomb_puppet'], ['echo_stone'], 'scholar');
       s.player.draw.push(card('defend'), card('defend'), card('defend'), card('defend'), card('defend'), card('defend'));
-      s.player.energy = 5;
+      s.player.ember = 5;
       s.player.statuses = {}; // 清掉回响便于计算
       s = playCard(s, handCard(s, 'erudition').uid, null).state;
       s = playCard(s, handCard(s, 'focus').uid, null).state;
@@ -390,7 +386,7 @@ describe('战斗基础', () => {
       expect(s.player.hand[0].bonus).toBe(2);
       s = enemyAct(s, 'e0').state;
       s = startPlayerTurn(s).state;
-      expect(s.player.energy).toBe(5); // 蓄能 +2
+      expect(s.player.ember).toBe(7); // 5 - 两张牌共 3 费 + 添火 3 + 蓄能 2
       expect(s.player.hand.length).toBe(1 + 6); // 保留 1 + 抽 5 + 博学 1
       s.player.statuses.frail = 0;
       delete s.player.statuses.frail;

@@ -22,7 +22,7 @@ function battle(owner: CharacterId = 'traveler') {
   cs.enemies.forEach(e => { e.hp = e.maxHp = 10000; e.statuses = {}; e.block = 0; });
   cs.player.hand = [];
   cs.player.draw = Array.from({ length: 60 }, (_, i) => card('strike', `draw-${i}`));
-  cs.player.energy = 99;
+  cs.player.ember = 99;
   return cs;
 }
 
@@ -39,7 +39,7 @@ function meet(cs: CombatState, c: RelicCondition, yes = true) {
     case 'cardsAtMost': p.cardsPlayedThisTurn = yes ? c.value : c.value + 1; break;
     case 'exhaustedAtLeast': p.turnFlags.exhausted = yes ? c.value : 0; break;
     case 'handAtLeast': p.hand = yes ? Array.from({ length: c.value }, (_, i) => card('strike', `hand-${i}`)) : []; break;
-    case 'energyAtLeast': p.energy = yes ? c.value : 0; break;
+    case 'energyAtLeast': p.ember = yes ? c.value : 0; break;
     case 'hpLostAtLeast': p.turnFlags.cardHpLost = yes ? c.value : 0; break;
   }
 }
@@ -129,8 +129,8 @@ describe('逐件验证新增战斗遗物的真实结算', () => {
       switch (effect.kind) {
         case 'block': expect(a.block - b.block).toBe(effect.amount); break;
         case 'draw': expect(a.draw.length).toBe(b.draw.length - effect.amount - (r.combat![0].trigger === 'turnStart' ? r.combat![0].effects.filter(x => x.kind === 'status' && x.status === 'study').reduce((n, x) => n + x.amount, 0) : 0)); break;
-        case 'energy': expect(a.energy - b.energy).toBe(effect.amount); break;
-        case 'ember': expect(a.ember - b.ember).toBe(effect.amount); break;
+        // 能量已并入余烬：同一条规则里两种效果的余烬合计结算。
+        case 'energy': case 'ember': expect(a.ember - b.ember).toBe(r.combat![0].effects.reduce((n, x) => n + (x.kind === 'energy' || x.kind === 'ember' ? x.amount : 0), 0)); break;
         case 'heal': expect(a.hp - b.hp).toBe(effect.amount); break;
         case 'status': expect((a.statuses[effect.status] ?? 0) - (b.statuses[effect.status] ?? 0)).toBe(effect.amount); break;
         case 'enemyStatus':
@@ -195,18 +195,18 @@ describe('逐件验证新增旅程遗物与SL', () => {
 describe('章节遗物的触发频率', () => {
   it('钟楼主齿轮每回合仅第4张触发一次，钟楼大摆锤隔回合供能', () => {
     let cs = battle(); cs.relics = ['clocktower_gear'];
-    const openingEnergy = cs.player.energy; const events: CombatEvent[] = [];
+    const openingEnergy = cs.player.ember; const events: CombatEvent[] = [];
     for (let i = 0; i < 8; i++) {
       const uid = `gear-${i}`; cs.player.hand.push(card('quick_stab', uid));
       const step = playCard(cs, uid, 'e0'); cs = step.state; events.push(...step.events);
     }
     expect(events.filter(e => e.type === 'relic' && e.relicId === 'clocktower_gear')).toHaveLength(1);
-    expect(cs.player.energy).toBe(openingEnergy + 1); expect(cs.player.block).toBe(6);
+    expect(cs.player.ember).toBe(openingEnergy + 1); expect(cs.player.block).toBe(6);
     expect(cs.player.draw).toHaveLength(59);
     cs = battle(); cs.relics = ['belltower_pendulum'];
     for (let i = 0; i < 4; i++) {
-      cs.player.hand = []; cs = startPlayerTurn(endPlayerTurn(cs).state).state;
-      expect(cs.player.energy).toBe(cs.turn % 2 === 0 ? 4 : 3); expect(cs.player.hand).toHaveLength(5);
+      cs.player.hand = []; const before = cs.player.ember; cs = startPlayerTurn(endPlayerTurn(cs).state).state;
+      expect(cs.player.ember - before).toBe(cs.turn % 2 === 0 ? 4 : 3); expect(cs.player.hand).toHaveLength(5);
     }
   });
 });
@@ -214,26 +214,29 @@ describe('章节遗物的触发频率', () => {
 describe('遗物组合、死亡与存档边界', () => {
   it('回响增加出牌次数但首次与第N次触发仍各触发一次，下一回合重新计数', () => {
     let cs = battle('traveler'); cs.relics = ['brass_knuckle', 'roadward_pin']; cs.player.statuses.echo = 2; cs.player.block = 5;
+    // 三张打击各付 1 点，黄铜指虎只返 1 点。
     for (let i = 0; i < 3; i++) { cs.player.hand.push(card('strike', `q${i}`)); cs = playCard(cs, `q${i}`, 'e0').state; }
-    expect(cs.player.ember).toBe(1); expect(cs.player.block).toBe(5); expect(cs.enemies[0].statuses.vulnerable).toBe(1);
+    expect(cs.player.ember).toBe(99 - 3 + 1); expect(cs.player.block).toBe(5); expect(cs.enemies[0].statuses.vulnerable).toBe(1);
     cs = startPlayerTurn(endPlayerTurn(cs).state).state;
+    const turnStart = cs.player.ember;
     cs.player.hand.push(card('strike', 'again')); cs = playCard(cs, 'again', 'e0').state;
-    expect(cs.player.ember).toBe(2); expect(cs.player.block).toBe(0);
+    expect(cs.player.ember - turnStart).toBe(-1); expect(cs.player.block).toBe(0); // 新回合第 1 张攻击，只付费用
   });
   it('开场手牌仍限十张而余烬可超过十，遗物余烬不触发卡牌沙漏加成', () => {
     const deck = Array.from({ length: 30 }, (_, i) => card('strike', `c${i}`));
     const cs = createCombat('open', ['furnace_drone'], 'normal', deck, 35, 100, ['ash_compass', 'copper_feather', 'scribe_scroll', 'lantern_archive', 'ember_seed', 'ash_hourglass'], makeRng('OPEN', 'c'), 100).state;
-    expect(cs.player.hand).toHaveLength(9); expect(cs.player.ember).toBe(4); expect(cs.player.block).toBe(4);
+    // 开局添火 3 + 卷轴 1 + 种核 2。
+    expect(cs.player.hand).toHaveLength(9); expect(cs.player.ember).toBe(6); expect(cs.player.block).toBe(4);
     const capped = createCombat('cap', ['furnace_drone'], 'normal', deck, 35, 100, [...cs.relics, 'crowned_lantern', 'dawn_crystal', 'ember_lantern', 'wishing_cinder'], makeRng('OPEN', 'c'), 100).state;
-    expect(capped.player.hand).toHaveLength(10); expect(capped.player.ember).toBe(13);
+    expect(capped.player.hand).toHaveLength(10); expect(capped.player.ember).toBe(11);
     const next = startPlayerTurn(endPlayerTurn(cs).state).state;
-    expect(next.player.hand).toHaveLength(6); expect(next.player.ember).toBe(4);
+    expect(next.player.hand).toHaveLength(6); expect(next.player.ember).toBe(9);
   });
   it('固定伤害可被格挡、不吃力量和易伤、不触发荆棘，击杀只结算一次', () => {
     const cs = battle(); cs.relics = ['bronze_spike', 'soul_vessel']; cs.player.block = 8; cs.player.statuses.strength = 99;
     cs.enemies[0].hp = 2; cs.enemies[0].block = 1; cs.enemies[0].statuses = { thorns: 99, vulnerable: 5 };
     const result = endPlayerTurn(cs); expect(result.state.enemies[0].hp).toBe(0); expect(result.state.player.hp).toBe(38);
-    expect(result.state.player.ember).toBe(2); expect(result.events.filter(e => e.type === 'relic' && e.relicId === 'soul_vessel')).toHaveLength(1);
+    expect(result.state.player.ember).toBe(100); expect(result.events.filter(e => e.type === 'relic' && e.relicId === 'soul_vessel')).toHaveLength(1);
     expect(endPlayerTurn(result.state).state).toBe(result.state);
   });
   it('失血致死不能由遗物复活，也不能继续获得资源', () => {

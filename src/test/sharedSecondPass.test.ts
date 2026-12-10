@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CARDS, RETIRED_CARDS, cardAvailableTo } from '../data/cards';
 import { canPlayCard, createCombat, endPlayerTurn, enemyAct, playCard, startPlayerTurn, type PlayChoice } from '../engine/combat';
-import { describeCard } from '../engine/cards';
+import { describeCard, viewCard } from '../engine/cards';
 import { makeRng } from '../engine/rng';
 import * as R from '../engine/run';
 import { loadRun, saveRun } from '../engine/save';
@@ -18,7 +18,7 @@ function battle(id: string, upgraded: boolean, enemies = 1, relics: string[] = [
   cs.player.ember = 0;
   cs.player.hand = [card(id, id, upgraded)];
   cs.player.draw = Array.from({ length: 12 }, (_, i) => card('defend', `draw-${i}`));
-  cs.player.energy = 3;
+  cs.player.ember = 3;
   return cs;
 }
 function play(cs: CombatState, id: string, choice?: string | PlayChoice): CombatState {
@@ -77,7 +77,7 @@ describe('选择弃置：新交互', () => {
 
   it('翻找行囊：升为稀有，抽 3 张（升级不加），基础版随机弃 2 张，升级版选择 2 张弃置', () => {
     expect(CARDS.emergency_stash.rarity).toBe('rare');
-    expect([text('emergency_stash', false), text('emergency_stash', true)]).toEqual(['抽 3 张牌，随机弃置 2 张手牌，获得 1 层蓄能。消耗。', '抽 3 张牌，选择 2 张手牌弃置，获得 1 层蓄能。消耗。']);
+    expect([text('emergency_stash', false), text('emergency_stash', true)]).toEqual(['抽 3 张牌，随机弃置 2 张手牌，下回合获得 1 点余烬。消耗。', '抽 3 张牌，选择 2 张手牌弃置，下回合获得 1 点余烬。消耗。']);
     const base = play(battle('emergency_stash', false), 'emergency_stash');
     expect([base.player.hand.length, base.player.discard.length, base.player.statuses.energyNext]).toEqual([1, 2, 1]);
     const cs = battle('emergency_stash', true);
@@ -104,11 +104,20 @@ describe('通用·底座（第二轮）', () => {
     }
   });
 
-  it.each([false, true])('烬炉鼓风：没有上限，不足一份的余数不消耗（升级=%s）', up => {
-    expect(text('ember_bellows', up)).toBe('消耗当前余烬：每 2 点获得 1 点能量（不足一份不消耗）。需要 2 点余烬。消耗。');
-    const cs = battle('ember_bellows', up); cs.player.ember = 13; cs.player.energy = 0;
-    const after = play(cs, 'ember_bellows');
-    expect([after.player.energy, after.player.ember]).toEqual([6, 1]);
+  it.each([false, true])('烬炉鼓风：本回合点燃不额外付余烬，回合结束时失效（升级=%s）', up => {
+    expect(text('ember_bellows', up)).toBe('本回合点燃卡牌不额外支付余烬，抽 1 张牌。消耗。');
+    expect(viewCard(card('ember_bellows', 'x', up)).cost).toBe(up ? 0 : 1);
+    let cs = battle('ember_bellows', up); cs.player.ember = 3;
+    cs.player.hand.push(card('strike', 's1'), card('strike', 's2'));
+    cs = play(cs, 'ember_bellows');
+    expect([cs.player.ember, cs.player.statuses.freeIgnite]).toEqual([up ? 3 : 2, 1]);
+    expect(canPlayCard(cs, cs.player.hand.find(c => c.uid === 's1')!, true).ok).toBe(true);
+    const hp = cs.enemies[0].hp;
+    cs = playCard(cs, 's1', cs.enemies[0].id, { ignite: true }).state;
+    expect([cs.player.ember, hp - cs.enemies[0].hp]).toEqual([up ? 2 : 1, 12]);
+    expect(cs.player.discard.some(c => c.defId === 'ashes')).toBe(true);
+    cs = endPlayerTurn(cs).state;
+    expect(cs.player.statuses.freeIgnite).toBeUndefined();
   });
 
   it.each([false, true])('余温未散：降为普通；清除自身的所有效果，增益与能力也一并清除（升级=%s）', up => {
@@ -116,7 +125,7 @@ describe('通用·底座（第二轮）', () => {
     expect(text('enduring_warmth', up)).toBe(`回复 ${up ? 7 : 5} 点生命，清除自身的所有效果（增益与能力也一并清除）。消耗。`);
     let cs = battle('enduring_warmth', up);
     cs.player.hand.push(card('tempo', 'power'), card('pursuit_step', 'temp'));
-    cs.player.cardsPlayedThisTurn = 2; cs.player.energy = 5; cs.player.hp = 40;
+    cs.player.cardsPlayedThisTurn = 2; cs.player.ember = 5; cs.player.hp = 40;
     cs = play(play(cs, 'power'), 'temp');
     Object.assign(cs.player.statuses, { weak: 2, burn: 3, dexterity: 2, thorns: 1, barricade: 1, metallicize: 4 });
     expect(cs.player.powerInstances).toHaveLength(1);
@@ -129,13 +138,13 @@ describe('通用·底座（第二轮）', () => {
     expect([ended.player.block, ended.player.statuses.strength ?? 0]).toEqual([0, 0]);
   });
 
-  it.each([false, true])('燃尽迎曦抽 3/4 张；百灯夜行余烬 4/5、格挡 10/15（升级=%s）', up => {
-    expect(text('embers_to_dawn', up)).toBe(`消耗 5 点余烬，获得 3 点能量，抽 ${up ? 4 : 3} 张牌，获得 ${up ? 3 : 2} 层力量。需要 5 点余烬。消耗。`);
+  it.each([false, true])('燃尽迎曦花 2 点余烬抽 3/4 张；百灯夜行余烬 2、格挡 10/15（升级=%s）', up => {
+    expect(text('embers_to_dawn', up)).toBe(`消耗 2 点余烬，抽 ${up ? 4 : 3} 张牌，获得 ${up ? 3 : 2} 层力量。需要 2 点余烬。消耗。`);
     const dawn = battle('embers_to_dawn', up); dawn.player.ember = 5;
     expect(play(dawn, 'embers_to_dawn').player.hand).toHaveLength(up ? 4 : 3);
-    expect(text('lantern_procession', up)).toBe(`对所有敌人造成 ${up ? 18 : 14} 点伤害，获得 ${up ? 5 : 4} 点余烬，获得 ${up ? 15 : 10} 点格挡。`);
+    expect(text('lantern_procession', up)).toBe(`对所有敌人造成 ${up ? 18 : 14} 点伤害，获得 2 点余烬，获得 ${up ? 15 : 10} 点格挡。`);
     const after = play(battle('lantern_procession', up, 2), 'lantern_procession');
-    expect([lost(after, 0), lost(after, 1), after.player.ember, after.player.block]).toEqual([up ? 18 : 14, up ? 18 : 14, up ? 5 : 4, up ? 15 : 10]);
+    expect([lost(after, 0), lost(after, 1), after.player.ember, after.player.block]).toEqual([up ? 18 : 14, up ? 18 : 14, 3, up ? 15 : 10]);
   });
 
   it.each([false, true])('余烬爆发每点余烬 4/6；焰柱 2 费（升级 1 费），升级不再 +2 伤害（升级=%s）', up => {
@@ -143,7 +152,7 @@ describe('通用·底座（第二轮）', () => {
     expect([CARDS.pillar_of_flame.cost, CARDS.pillar_of_flame.upgrade?.cost]).toEqual([2, 1]);
     expect(text('pillar_of_flame', up)).not.toContain('+');
     let cs = play(battle('pillar_of_flame', up), 'pillar_of_flame');
-    expect(cs.player.energy).toBe(up ? 2 : 1);
+    expect(cs.player.ember).toBe(up ? 2 : 1);
     cs.player.ember = 5;
     expect(lost(nextTurn(cs))).toBe(5);
   });
@@ -158,11 +167,11 @@ describe('新增底座牌：火光引路、薪火不绝', () => {
     let cs = battle('guiding_firelight', up);
     cs.player.hand.push(card('tinder_bundle', 'a'), card('tinder_bundle', 'b'));
     cs = play(cs, 'guiding_firelight');
-    expect([cs.player.energy, cs.player.statuses.emberDraw]).toEqual([2, up ? 2 : 1]);
+    expect([cs.player.ember, cs.player.statuses.emberDraw]).toEqual([2, up ? 2 : 1]);
     cs = play(cs, 'a');
     expect([cs.player.ember, cs.player.hand.length]).toEqual([3, 1 + (up ? 2 : 1)]);
     cs = play(cs, 'b');
-    expect([cs.player.ember, cs.player.hand.length]).toEqual([6, up ? 2 : 1]);
+    expect([cs.player.ember, cs.player.hand.length]).toEqual([4, up ? 2 : 1]);
     cs = nextTurn(cs);
     cs.player.hand = [card('tinder_bundle', 'c')];
     expect(play(cs, 'c').player.hand).toHaveLength(up ? 2 : 1);
@@ -173,44 +182,46 @@ describe('新增底座牌：火光引路、薪火不绝', () => {
     cs.player.hand.push(card('ember_exchange', 'spend'));
     cs = play(play(cs, 'guiding_firelight'), 'spend');
     expect([cs.player.hand.length, cs.player.turnFlags.emberDraw ?? 0]).toEqual([0, 0]);
-    // 炭心在回合结束时给 1 点余烬：这是本回合第一次获得余烬。
-    const relic = play(battle('guiding_firelight', false, 1, ['charcoal_heart']), 'guiding_firelight');
+    // 暖手石在回合结束时（余烬不少于 3）给 1 点余烬：这是本回合第一次获得余烬。
+    const warm = battle('guiding_firelight', false, 1, ['warm_pebble']); warm.player.ember = 4;
+    const relic = play(warm, 'guiding_firelight');
     const ended = endPlayerTurn(relic).state;
-    expect([ended.player.ember, ended.player.turnFlags.emberDraw]).toEqual([1, 1]);
+    expect([ended.player.ember, ended.player.turnFlags.emberDraw]).toEqual([4, 1]);
   });
 
-  it.each([false, true])('薪火不绝：稀有能力，3 费；每累计获得 4/3 点余烬获得 1 点能量，进度跨回合保留（升级=%s）', up => {
+  it.each([false, true])('薪火不绝：稀有能力，3 费；每累计获得 4/3 点余烬抽 1 张牌，进度跨回合保留（升级=%s）', up => {
     const per = up ? 3 : 4;
     const def = CARDS.undying_kindling;
     expect([def.name, def.owner, def.hook, def.type, def.rarity, def.cost]).toEqual(['薪火不绝', undefined, undefined, 'power', 'rare', 3]);
-    expect(text('undying_kindling', up)).toBe(`每累计获得 ${per} 点余烬，获得 1 点能量。每张独立计数，进度跨回合保留。`);
+    expect(text('undying_kindling', up)).toBe(`每累计获得 ${per} 点余烬，抽 1 张牌。每张独立计数，进度跨回合保留；回合开始的添火不计入。`);
     let cs = battle('undying_kindling', up);
-    cs.player.hand.push(card('tinder_bundle', 'a'), card('tinder_bundle', 'b', true));
+    cs.player.hand.push(card('sealed_flame', 'a', true), card('sealed_flame', 'b', true));
     cs = play(cs, 'undying_kindling');
-    expect([cs.player.energy, cs.player.powerInstances]).toEqual([0, [{ status: 'emberEngine', amount: per, progress: 0 }]]);
+    expect([cs.player.ember, cs.player.powerInstances]).toEqual([0, [{ status: 'emberEngine', amount: per, progress: 0 }]]);
     cs = play(cs, 'a'); // 累计 3
-    expect([cs.player.energy, cs.player.powerInstances![0].progress]).toEqual(up ? [1, 0] : [0, 3]);
-    cs = play(cs, 'b'); // 再得 5，累计 8
-    expect([cs.player.energy, cs.player.powerInstances![0].progress]).toEqual(up ? [2, 2] : [2, 0]);
-    // 进度跨回合保留。
+    expect([cs.player.ember, cs.player.hand.length, cs.player.powerInstances![0].progress]).toEqual(up ? [3, 2, 0] : [3, 1, 3]);
+    cs = play(cs, 'b'); // 再得 3，累计 6
+    expect([cs.player.ember, cs.player.hand.length, cs.player.powerInstances![0].progress]).toEqual(up ? [6, 2, 0] : [6, 1, 2]);
+    // 进度跨回合保留；回合开始的添火不推进进度，两张封存烈火留到下回合的 2 点余烬照常推进。
     const progress = cs.player.powerInstances![0].progress;
     cs = nextTurn(cs);
-    expect(cs.player.powerInstances![0].progress).toBe(progress);
-    cs.player.hand = [card('tinder_bundle', 'c')]; cs.player.energy = 0;
+    expect(cs.player.powerInstances![0].progress).toBe((progress + 2) % per);
+    const carried = cs.player.powerInstances![0].progress;
+    cs.player.hand = [card('sealed_flame', 'c', true)]; cs.player.ember = 0;
     cs = play(cs, 'c'); // 再得 3
-    expect(cs.player.energy).toBe(up ? 1 : 0);
+    expect([cs.player.ember, cs.player.hand.length, cs.player.powerInstances![0].progress]).toEqual([3, Math.floor((carried + 3) / per), (carried + 3) % per]);
   });
 
   it('薪火不绝每张独立计数：先后打出的两张各按自己的进度结算；消耗余烬不计入', () => {
     let cs = battle('undying_kindling', false);
-    cs.player.hand.push(card('tinder_bundle', 'a'), card('undying_kindling', 'second', true), card('tinder_bundle', 'b'), card('ember_exchange', 'spend'));
-    cs.player.energy = 6;
+    cs.player.hand.push(card('sealed_flame', 'a', true), card('undying_kindling', 'second', true), card('sealed_flame', 'b', true), card('ember_exchange', 'spend'));
+    cs.player.ember = 6;
     cs = play(play(cs, 'undying_kindling'), 'a'); // 第一张累计 3
     cs = play(cs, 'second');
     expect(cs.player.powerInstances).toEqual([{ status: 'emberEngine', amount: 4, progress: 3 }, { status: 'emberEngine', amount: 3, progress: 0 }]);
-    const energy = cs.player.energy;
+    const hand = cs.player.hand.length;
     cs = play(cs, 'b'); // 两张各再得 3：第一张 6 → 触发，余 2；第二张 3 → 触发，余 0
-    expect(cs.player.energy).toBe(energy + 2);
+    expect(cs.player.hand.length).toBe(hand - 1 + 2);
     expect(cs.player.powerInstances!.map(p => p.progress)).toEqual([2, 0]);
     cs = play(cs, 'spend');
     expect(cs.player.powerInstances!.map(p => p.progress)).toEqual([2, 0]);
@@ -227,7 +238,7 @@ describe('通用·接口牌（第二轮）', () => {
   it.each([false, true])('火雨：技能，不造成伤害，消耗 2 点余烬对所有敌人施加 7/10 层燃烧（升级=%s）', up => {
     expect([CARDS.firestorm.type, CARDS.firestorm.cost, CARDS.firestorm.target]).toEqual(['skill', 2, 'all_enemies']);
     expect(text('firestorm', up)).toBe(`消耗 2 点余烬，对所有敌人施加 ${up ? 10 : 7} 层燃烧。需要 2 点余烬。`);
-    const cs = battle('firestorm', up, 2); cs.player.ember = 2;
+    const cs = battle('firestorm', up, 2); cs.player.ember = 4;
     const after = play(cs, 'firestorm');
     expect([after.enemies.map(e => e.statuses.burn), after.enemies.map(e => e.hp), after.player.attacksPlayedThisTurn, after.player.skillsPlayedThisTurn]).toEqual([[up ? 10 : 7, up ? 10 : 7], [1000, 1000], 0, 1]);
   });
@@ -235,11 +246,11 @@ describe('通用·接口牌（第二轮）', () => {
   it.each([false, true])('闷燃之星：技能，2 费（升级 1 费），消耗 8 点余烬使目标燃烧翻倍，没有伤害和易伤（升级=%s）', up => {
     expect([CARDS.smoldering_star.type, CARDS.smoldering_star.cost, CARDS.smoldering_star.upgrade?.cost, CARDS.smoldering_star.requireEmber]).toEqual(['skill', 2, 1, 8]);
     expect(text('smoldering_star', up)).toBe('消耗 8 点余烬，使目标的燃烧层数翻倍。需要 8 点余烬。');
-    const short = battle('smoldering_star', up); short.player.ember = 7;
+    const short = battle('smoldering_star', up); short.player.ember = (up ? 1 : 2) + 7;
     expect(canPlayCard(short, short.player.hand[0]).ok).toBe(false);
-    const cs = battle('smoldering_star', up, 2); cs.player.ember = 9; cs.enemies[0].statuses.burn = 6; cs.enemies[0].burnApplied = 6; cs.enemies[1].statuses.burn = 2;
+    const cs = battle('smoldering_star', up, 2); cs.player.ember = (up ? 1 : 2) + 9; cs.enemies[0].statuses.burn = 6; cs.enemies[0].burnApplied = 6; cs.enemies[1].statuses.burn = 2;
     const after = play(cs, 'smoldering_star');
-    expect([after.enemies.map(e => e.statuses.burn), lost(after), after.enemies[0].statuses.vulnerable ?? 0, after.player.ember, after.player.energy]).toEqual([[12, 2], 0, 0, 1, up ? 2 : 1]);
+    expect([after.enemies.map(e => e.statuses.burn), lost(after), after.enemies[0].statuses.vulnerable ?? 0, after.player.ember]).toEqual([[12, 2], 0, 0, 1]);
     // 翻倍增加的层数记入本场对该敌人累计施加的燃烧。
     expect(after.enemies[0].burnApplied).toBe(12);
   });
@@ -258,14 +269,14 @@ describe('通用·接口牌（第二轮）', () => {
     expect(CARDS.cinder_mend.cost).toBe(1);
     expect(text('cinder_mend', up)).toBe('消耗 4 点余烬，回复 15 点生命，清除自身的虚弱、易伤、脆弱与燃烧。需要 4 点余烬。消耗。');
     expect(text('phoenix_respite', up)).toBe(`消耗 8 点余烬，回复 ${up ? 14 : 10} 点生命，获得 ${up ? 5 : 4} 层再生（回合末治疗后减少1层）。需要 8 点余烬。消耗。`);
-    const short = battle('phoenix_respite', up); short.player.ember = 7;
+    const short = battle('phoenix_respite', up); short.player.ember = 8;
     expect(canPlayCard(short, short.player.hand[0]).ok).toBe(false);
-    const cs = battle('phoenix_respite', up); cs.player.ember = 9;
+    const cs = battle('phoenix_respite', up); cs.player.ember = 10;
     expect(play(cs, 'phoenix_respite').player.ember).toBe(1);
   });
 
-  it.each([false, true])('灰语学者接口：封存烈火的蓄能固定 1 层（升级=%s）', up => {
-    expect(text('sealed_flame', up)).toBe(`获得 ${up ? 7 : 5} 点余烬，获得 1 层蓄能。保留。消耗。`);
+  it.each([false, true])('灰语学者接口：封存烈火当场给余烬，另有固定 1 点留到下回合（升级=%s）', up => {
+    expect(text('sealed_flame', up)).toBe(`获得 ${up ? 3 : 2} 点余烬，下回合获得 1 点余烬。保留。消耗。`);
   });
 });
 

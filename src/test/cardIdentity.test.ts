@@ -8,7 +8,7 @@ const card = (defId: string, upgraded = false) => ({ uid: defId, defId, upgraded
 function battle(defId: string, upgraded = false) {
   const cs = createCombat('identity', ['furnace_drone', 'furnace_drone'], 'normal', [], 50, 72, [], makeRng('IDENTITY', 'c'), 100).state;
   cs.enemies.forEach(e => { e.hp = e.maxHp = 1000; e.block = 0; e.statuses = {}; });
-  cs.player.energy = 10; cs.player.ember = 3; cs.player.block = 0; cs.player.statuses = {};
+  cs.player.ember = 13; cs.player.block = 0; cs.player.statuses = {};
   cs.player.hand = [card(defId, upgraded)];
   cs.player.draw = Array.from({ length: 20 }, (_, i) => ({ ...card('strike'), uid: `draw-${i}` }));
   return cs;
@@ -67,10 +67,12 @@ describe('卡牌效果身份与升级边界', () => {
     // 首次有回响时11+4，重放前消耗回响，第二次只造成11。
     expect(echoed.enemies.map(e => e.hp)).toEqual([974, 974]);
   });
-  it.each([false, true])('封存烈火兼有下回合能量，区别于干薪束（升级=%s）', up => {
+  it.each([false, true])('封存烈火可保留并兼有下回合余烬，区别于干薪束（升级=%s）', up => {
     const result = play('sealed_flame', up);
-    expect(result.player.ember).toBe(up ? 10 : 8);
+    expect(result.player.ember).toBe(13 + (up ? 3 : 2));
     expect(result.player.statuses.energyNext).toBe(1);
+    expect(viewDef('sealed_flame', up).retain).toBe(true);
+    expect(viewDef('tinder_bundle', up).retain).toBeFalsy();
     expect(result.player.exhaust.some(c => c.defId === 'sealed_flame')).toBe(true);
   });
 });
@@ -104,7 +106,7 @@ describe('荆棘与盾牌的新取舍', () => {
     const before=battle('shield_shatter',up);before.player.block=12;
     const after=playCard(before,'shield_shatter',null).state;
     expect(after.player.block).toBe(0);expect(after.enemies.map(e=>e.hp)).toEqual(up?[1000-36,1000-36]:[1000-24,1000-24]);
-    expect(after.player.energy).toBe(8);expect(describeCard(card('shield_shatter',up),null)).toBe(`消耗所有格挡，对所有敌人造成等于当前格挡 × ${up?3:2}的伤害。`);
+    expect(after.player.ember).toBe(11);expect(describeCard(card('shield_shatter',up),null)).toBe(`消耗所有格挡，对所有敌人造成等于当前格挡 × ${up?3:2}的伤害。`);
     const shield=battle('shield_bash',up);shield.player.block=12;const kept=playCard(shield,'shield_bash','e0').state;
     expect(kept.player.block).toBe(up?15:12);expect(kept.enemies[0].hp).toBe(1000-(up?15+6:12+4));expect(kept.enemies[1].hp).toBe(1000);
     expect(describeCard(card('shield_bash',up),null)).toBe(up?'获得 3 点格挡，造成等于当前格挡 +6的伤害。':'造成等于当前格挡 +4的伤害。');

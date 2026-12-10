@@ -4,6 +4,12 @@ export const LOAN_REPAY = 250;
 
 /** 战斗内资源边界；结算与卡牌预览必须使用同一个值。 */
 export const EMBER_MAX = 9999;
+/** 能量已并入余烬：每回合开始「添火」获得的余烬，取代原来每回合恢复的 3 点能量。 */
+export const EMBER_PER_TURN = 3;
+/** 点燃：多付这么多余烬，卡牌结算两次后化为灰烬。 */
+export const IGNITE_COST = 1;
+/** 点燃后放入弃牌堆的牌。 */
+export const IGNITE_ASH_CARD = 'ashes';
 export const BLOCK_MAX = 9999;
 
 /** 蓄力保留跨轮成长，但不能靠无限拖延把基础牌滚成无限收益。 */

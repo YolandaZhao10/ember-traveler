@@ -18,8 +18,8 @@ export function rarityFixture(id: string, upgraded = false, context: RarityConte
   state.player.hand = [candidate, card('strike', false, 'fuel-1'), card('defend', false, 'fuel-2'), card('ashes', false, 'fuel-3')];
   state.player.draw = Array.from({ length: 20 }, (_, i) => card('strike', false, `draw-${i}`));
   if (id === 'oath_reenactment') state.player.discard = [card('strike', false, 'discard-target')];
-  state.player.energy = 3;
-  state.player.ember = context === 'bare' ? viewCard(candidate).requireEmber : 8;
+  // 余烬是唯一费用：基础 3 点相当于一回合的添火，其余是牌面要求或预置积蓄。
+  state.player.ember = 3 + (context === 'bare' ? viewCard(candidate).requireEmber : 8);
   if (context !== 'bare') {
     state.player.block = 12;
     state.player.attacksPlayedThisTurn = 2; state.player.cardsPlayedThisTurn = 3;
@@ -49,13 +49,12 @@ export function rarityProbe(id: string, upgraded: boolean, context: RarityContex
     damage: before.enemies.reduce((n, e, i) => n + e.hp - after.enemies[i].hp, 0),
     block: after.player.block - before.player.block,
     hp: after.player.hp - before.player.hp,
-    energy: after.player.energy - before.player.energy,
     ember: after.player.ember - before.player.ember,
     hand: after.player.hand.length - before.player.hand.length,
     exhausted: after.player.exhaust.length - before.player.exhaust.length,
     statuses: after.player.statuses,
     enemyStatuses: after.enemies.map(e => e.statuses),
-    invalid: [after.player.hp, after.player.block, after.player.energy, after.player.ember, ...after.enemies.map(e => e.hp)]
+    invalid: [after.player.hp, after.player.block, after.player.ember, ...after.enemies.map(e => e.hp)]
       .some(n => !Number.isFinite(n) || !Number.isInteger(n) || n < 0),
   };
 }

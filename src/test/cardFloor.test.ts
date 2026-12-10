@@ -11,7 +11,7 @@ function battle(id: string, up = false, enemies = 1): CombatState {
   cs.enemies.forEach(e => { e.hp = e.maxHp = 1000; e.block = 0; e.statuses = {}; e.moveId = 'smash'; });
   cs.player.hand = [card(id, up)];
   cs.player.draw = Array.from({ length: 12 }, (_, i) => card('defend', false, `draw-${i}`));
-  cs.player.energy = 3;
+  cs.player.ember = 3;
   return cs;
 }
 function use(cs: CombatState, uid: string) {
@@ -26,7 +26,7 @@ function measure(id: string, up = false, setup?: (cs: CombatState) => void) {
     before, after,
     damage: before.enemies[0].hp - after.enemies[0].hp,
     block: after.player.block - before.player.block,
-    cost: before.player.energy - after.player.energy,
+    cost: before.player.ember - after.player.ember,
   };
 }
 function round(input: CombatState) {
@@ -49,7 +49,7 @@ describe('基础打击、防御的实际收益下限', () => {
     // 这些均可重复使用，不应靠本轮补强变成无条件的高倍爆发牌。
     expect(candidate.damage).toBeLessThanOrEqual(14);
     expect(candidate.after.player.hp).toBe(candidate.before.player.hp);
-    expect(candidate.after.player.energy).toBe(2);
+    expect(candidate.after.player.ember).toBe(2);
   });
 
   it.each(upgrades)('符文护盾升级=%s：紧急防御至少等于防御，不能免去能量代价', up => {
@@ -59,7 +59,7 @@ describe('基础打击、防御的实际收益下限', () => {
     expect(candidate.block).toBeGreaterThanOrEqual(base.block);
     expect(candidate.block).toBeLessThanOrEqual(base.block + 2);
     const exhaustedEnergy = battle('rune_shield', up);
-    exhaustedEnergy.player.energy = 0;
+    exhaustedEnergy.player.ember = 0;
     expect(use(exhaustedEnergy, 'rune_shield')).toBe(exhaustedEnergy);
   });
 
@@ -73,7 +73,7 @@ describe('基础打击、防御的实际收益下限', () => {
       const baseValue = id === 'rune_shield' ? immediate.block : immediate.damage;
       expect(value).toBeGreaterThan(baseValue);
       expect(value).toBeLessThanOrEqual(baseValue + 5);
-      expect(before.player.energy - after.player.energy).toBe(immediate.cost);
+      expect(before.player.ember - after.player.ember).toBe(immediate.cost);
       expect(after.player.exhaust.some(c => c.uid === id)).toBe(false);
     }
   });
@@ -87,7 +87,7 @@ describe('基础打击、防御的实际收益下限', () => {
       // 长枪的额外费用主要换燃烧收益；回敬另有持续虚弱和格挡转伤。
       expect(candidate.damage).toBeGreaterThanOrEqual(base.damage + (id === 'coal_lance' ? 3 : 0));
       expect(candidate.damage).toBeLessThanOrEqual(base.damage * 2 + 2);
-      expect(candidate.after.player.energy).toBe(1);
+      expect(candidate.after.player.ember).toBe(1);
     }
   });
 });
@@ -156,7 +156,7 @@ describe('轻量构筑条件带来优势，而非只抬高面板', () => {
       const base = measure('strike', up);
       expect(before.enemies[0].hp - cs.enemies[0].hp).toBeGreaterThan(base.damage * 2);
       expect(beforeStrike.enemies[0].hp - cs.enemies[0].hp).toBeLessThanOrEqual(base.damage + 3);
-      expect(before.player.energy - cs.player.energy).toBe(2);
+      expect(before.player.ember - cs.player.ember).toBe(2);
       expect(round(cs).player.statuses.strength ?? 0).toBe(0);
     }
   });
@@ -186,7 +186,7 @@ describe('轻量构筑条件带来优势，而非只抬高面板', () => {
       control.player.hand.push(card('strike', up, 'second-strike'));
       const attacked = use(use(control, 'strike'), 'second-strike');
       expect(candidate.player.block).toBe(before.player.block);
-      expect(candidate.player.energy).toBe(attacked.player.energy);
+      expect(candidate.player.ember).toBe(attacked.player.ember);
       const returned = round(candidate);
       const unweakened = round(attacked);
       const damage = before.enemies[0].hp - candidate.enemies[0].hp;
@@ -210,7 +210,7 @@ describe('轻量构筑条件带来优势，而非只抬高面板', () => {
       const twoStrikes = measure('strike', up).damage * 2;
       expect(damage).toBeGreaterThanOrEqual(twoStrikes + measure('strike').damage);
       expect(damage).toBeLessThanOrEqual(twoStrikes + 8);
-      expect(before.player.energy - after.player.energy).toBe(2);
+      expect(before.player.ember - after.player.ember).toBe(2);
       expect(measure('thousand_cuts', up).damage).toBeLessThan(damage / 2);
     }
   });
@@ -221,7 +221,7 @@ describe('延迟、群体和功能收益不能仅按单段数字判断', () => {
     for (const up of upgrades) {
       const before = battle('wildfire', up, 2);
       let cs = use(before, 'wildfire');
-      expect(before.player.energy - cs.player.energy).toBe(1);
+      expect(before.player.ember - cs.player.ember).toBe(1);
       const base = measure('strike', up).damage;
       for (let i = 0; i < 3; i++) cs = round(cs);
       const damage = before.enemies[0].hp - cs.enemies[0].hp;
@@ -257,11 +257,11 @@ describe('延迟、群体和功能收益不能仅按单段数字判断', () => {
       const single = measure('strike', up, cs => { cs.player.statuses.strength = 1; });
       expect(twin.damage).toBeGreaterThan(single.damage);
       expect(twin.cost).toBe(single.cost);
-      const free = measure('quick_stab', up, cs => { cs.player.energy = 0; });
+      const free = measure('quick_stab', up, cs => { cs.player.ember = 0; });
       expect(free.damage).toBeGreaterThan(0);
       expect(free.cost).toBe(0);
       const cannotPay = battle('strike', up);
-      cannotPay.player.energy = 0;
+      cannotPay.player.ember = 0;
       expect(use(cannotPay, 'strike')).toBe(cannotPay);
     }
   });

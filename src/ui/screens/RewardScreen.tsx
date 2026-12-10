@@ -57,6 +57,12 @@ export function RewardScreen() {
             {r.goldTaken ? '已领取' : '领取'}
           </button>
         </div>
+        {r.oil !== undefined && (
+          <div className="rewardrow panel taken">
+            <div className="lbl"><span style={{ fontSize: 22 }}>🪔</span> 灯油 +{r.oil}{r.oil === 0 && <small style={{ color: 'var(--text-dim)', fontWeight: 400 }}>灯油已满</small>}</div>
+            <span className="route-note">已自动补充</span>
+          </div>
+        )}
         {relic && !choices.length && (
           <div className={`rewardrow panel ${r.relicTaken ? 'taken' : ''}`}>
             <div className="lbl">

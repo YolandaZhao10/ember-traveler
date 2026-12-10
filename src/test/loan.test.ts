@@ -1,4 +1,5 @@
 import React from 'react';
+import { isExplored } from '../engine/journey';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ENCOUNTERS, ENEMIES } from '../data/enemies';
@@ -18,7 +19,8 @@ const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 /** 把下一站改成指定类型并前往；mystery 表示问号节点变成的商店。 */
 function go(input: RunState, type: 'shop' | 'mystery' | 'combat'): RunState {
   const run = copy(input);
-  const id = availableNodes(run.map, run.currentNodeId)[0];
+  // 旅途地图上回到已探索地点只是路过，所以挑一个还没去过的相邻地点。
+  const id = availableNodes(run.map, run.currentNodeId).find(next => !isExplored(run, next))!;
   const node = run.map.nodes[id];
   if (type === 'mystery') { node.type = 'event'; node.mysteryType = 'shop'; } else { node.type = type; delete node.mysteryType; }
   delete node.encounterId;
@@ -324,8 +326,8 @@ describe('借款与存档', () => {
       saveRun(state);
       const loaded = loadRun()!;
       expect(loaded).toEqual(state);
-      expect(loaded.version).toBe(20);
+      expect(loaded.version).toBe(R.SAVE_VERSION);
     }
-    expect(R.SAVE_VERSION).toBe(20);
+    expect(R.SAVE_VERSION).toBe(21);
   });
 });

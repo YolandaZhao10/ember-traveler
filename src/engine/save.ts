@@ -3,6 +3,7 @@ import type { RunState } from './types';
 import { CHAPTERS, FLOORS_PER_CHAPTER } from '../data/chapters';
 import { normalizeDifficulty } from '../data/difficulty';
 import { expandLegacyRoutes } from './map';
+import { isJourneyMap } from './journey';
 import { recordJourney } from './history';
 import { ensurePowerInstances } from './powers';
 import { ENEMIES } from '../data/enemies';
@@ -19,7 +20,8 @@ function migrateLayout(input: Snapshot): Snapshot {
   const run: Snapshot = JSON.parse(JSON.stringify(input));
   const map = run.map;
   const oldStart = run.chapter === 4 ? CHAPTERS[4].startFloor : (run.chapter - 1) * map.rows;
-  if (run.chapter !== 4 && map.rows < FLOORS_PER_CHAPTER) {
+  const journey = isJourneyMap(map);
+  if (!journey && run.chapter !== 4 && map.rows < FLOORS_PER_CHAPTER) {
     const boss = map.nodes[map.bossId];
     const firstRow = boss.row;
     const id = (row: number) => `expanded-${row}`;
@@ -35,7 +37,8 @@ function migrateLayout(input: Snapshot): Snapshot {
     boss.row = FLOORS_PER_CHAPTER - 1;
     map.rows = FLOORS_PER_CHAPTER;
   }
-  run.floor = CHAPTERS[run.chapter].startFloor + (run.currentNodeId ? map.nodes[run.currentNodeId].row : Math.max(0, run.floor - oldStart));
+  // 旅途地图的层数按已探索地点数折算，已经写在存档里。
+  if (!journey) run.floor = CHAPTERS[run.chapter].startFloor + (run.currentNodeId ? map.nodes[run.currentNodeId].row : Math.max(0, run.floor - oldStart));
   run.version = SAVE_VERSION;
   run.elapsedMs = Number.isFinite(run.elapsedMs) ? Math.max(0, run.elapsedMs) : 0;
   run.difficulty = normalizeDifficulty(run.difficulty);
@@ -63,7 +66,7 @@ function migrateLayout(input: Snapshot): Snapshot {
     }
     run.gold = run.combat.gold = available;
   }
-  if (input.version < 12 && run.chapter !== 4) expandLegacyRoutes(map, run.visited);
+  if (input.version < 12 && run.chapter !== 4 && !journey) expandLegacyRoutes(map, run.visited);
   if (input.version < 16) {
     run.campRefined = run.campRefined === true;
     ensureEncounterPlan(run);
@@ -82,6 +85,13 @@ function migrateLayout(input: Snapshot): Snapshot {
   if (input.version < 20 && run.combat) {
     // 旧档没有燃烧历史，按当前仍在的层数接续；回退点同样迁移，不重抽随机数。
     for (const enemy of run.combat.enemies) enemy.burnApplied = appliedBurn(enemy);
+  }
+  if (input.version < 21 && run.combat) {
+    // 能量并入余烬：进行中的战斗把剩余能量折成余烬，旧路线图本章照旧，下一章起换成旅途地图。
+    const p = run.combat.player as typeof run.combat.player & { energy?: number; maxEnergy?: number };
+    p.ember += Math.max(0, p.energy ?? 0);
+    delete p.energy;
+    delete p.maxEnergy;
   }
   // 已领取完第二章奖励的旧结局直接接入整备，不补发金币、卡牌或遗物。
   if (input.version < 12 && run.chapter === 2 && run.screen === 'victory') {

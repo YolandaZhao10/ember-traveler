@@ -85,7 +85,9 @@ describe('前三章本角色稀有卡奖励', () => {
     mockStorage();
     for (const character of ['traveler', 'picker', 'oathbound', 'scholar'] as const) for (const chapter of [1, 2, 3] as const) for (let seed = 0; seed < 20; seed++) {
       let run = R.newRun(`PERSONAL-BOSS-${seed}`, character); run.chapter = chapter;
-      run.currentNodeId = Object.values(run.map.nodes).find(n => n.row === 18)!.id;
+      // 站到首领旁边的地点（旅途地图上需先探索过）。
+      const gate = Object.values(run.map.nodes).find(n => n.id !== run.map.bossId && n.next.includes(run.map.bossId))!.id;
+      run.currentNodeId = gate; run.visited.push(gate);
       run = R.travelTo(run, run.map.bossId); run.combat!.outcome = 'won';
       const reward = R.finishCombat(run); const cards = reward.reward!.cards;
       expect(cards).toHaveLength(3); expect(new Set(cards.map(c => c.defId)).size).toBe(3);
